@@ -16,6 +16,10 @@ Built with **Swift 6**, **SwiftUI**, **CoreBluetooth**, and **ChaCha20-Poly1305*
 
 [Overview](#overview) · [Highlights](#highlights) · [Installation](#installation) · [Documentation](#documentation) · [Security](#security) · [Roadmap](#roadmap) · [Contributing](#contributing)
 
+<br />
+
+<img src="docs/assets/hero-showcase.png" alt="AirLatch macOS menu bar popover, countdown HUD, and iOS companion showcase" width="880" />
+
 </div>
 
 ---
@@ -27,6 +31,10 @@ Built with **Swift 6**, **SwiftUI**, **CoreBluetooth**, and **ChaCha20-Poly1305*
 - **100% Local & Zero-Cloud**: Out-of-band QR/`airlatch://pair` pairing, HMAC-SHA256 handshake authentication, and ChaCha20-Poly1305 encrypted GATT messages run strictly over local Bluetooth LE and device Keychains.
 - **Anti-Jitter Distance Engine**: Combines a 3-point sliding median stage, a Kalman RSSI filter with walk-back approach boost, dual-threshold hysteresis (`>= 6 dBm`), and guided 1 m + 3 m room-slope calibration.
 - **Calm macOS & iOS Design**: Translucent menu bar control popover, non-activating floating countdown HUD, modular 5-tab Settings (`General`, `Devices`, `Auto-Lock`, `Security`, `About`), and iOS background BLE State Restoration.
+
+<p align="center">
+  <img src="docs/assets/macos-overview.png" alt="AirLatch macOS menu bar, 5-tab Settings, and floating countdown HUD" width="880" />
+</p>
 
 ---
 
