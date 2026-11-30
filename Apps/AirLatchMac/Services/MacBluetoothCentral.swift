@@ -14,6 +14,7 @@ public struct NearbyBLEDevice: Identifiable, Equatable, Sendable {
 public enum CompanionConnectionState: Equatable, Sendable {
     case bluetoothUnavailable(String)
     case unpaired
+    case idle
     case scanning
     case connecting
     case authenticating
@@ -56,6 +57,8 @@ private final class CoreBluetoothWorker: NSObject, @unchecked Sendable, CBCentra
     private var pendingChallenge: AuthChallenge?
     private var isAuthenticated = false
     private var consecutiveRSSIErrors = 0
+    private var allowRetrieveConnected = true
+    private var consecutiveFailureCount = 0
     private var rssiTimer: DispatchSourceTimer?
     private var handshakeTimer: DispatchSourceTimer?
     private var rescanTimer: DispatchSourceTimer?
@@ -100,6 +103,11 @@ private final class CoreBluetoothWorker: NSObject, @unchecked Sendable, CBCentra
             self.sharedSecret = sharedSecret
             self.isMonitoringActive = isMonitoringActive
             self.passiveDeviceIDs = passiveDeviceIDs
+            if secretChanged {
+                allowRetrieveConnected = true
+                consecutiveFailureCount = 0
+                nextRescanDelay = 0.5
+            }
 
             if secretChanged || !isMonitoringActive {
                 let hadActive = activePeripheral != nil
@@ -178,12 +186,13 @@ private final class CoreBluetoothWorker: NSObject, @unchecked Sendable, CBCentra
 
         guard isMonitoringActive else {
             companionCentral.stopScan()
+            onEvent(.companionStateChanged(.idle))
             return
         }
 
         if activePeripheral == nil {
             companionCentral.stopScan()
-            if nextRescanDelay <= 0.8,
+            if allowRetrieveConnected,
                let connected = companionCentral.retrieveConnectedPeripherals(withServices: [primaryServiceCBUUID]).first {
                 activePeripheral = connected
                 onEvent(.companionStateChanged(.connecting))
@@ -200,6 +209,12 @@ private final class CoreBluetoothWorker: NSObject, @unchecked Sendable, CBCentra
                 options: [CBCentralManagerScanOptionAllowDuplicatesKey: true]
             )
         }
+    }
+
+    private func recordFailureBackoff() -> TimeInterval {
+        allowRetrieveConnected = false
+        consecutiveFailureCount = min(consecutiveFailureCount + 1, 3)
+        return min(4.0, pow(2.0, Double(consecutiveFailureCount - 1)))
     }
 
     private func syncPassiveScanning() {
@@ -250,11 +265,12 @@ private final class CoreBluetoothWorker: NSObject, @unchecked Sendable, CBCentra
             else {
                 return
             }
-            self.nextRescanDelay = 1.0
+            let backoff = self.recordFailureBackoff()
+            self.nextRescanDelay = backoff
             let peripheralID = peripheral.identifier
             self.disconnectCompanionIfNeeded()
             self.onEvent(.companionDisconnected(peripheralID: peripheralID, at: Date()))
-            self.scheduleCompanionRescan(after: 1.0)
+            self.scheduleCompanionRescan(after: backoff)
         }
         handshakeTimer = timer
         timer.resume()
@@ -302,7 +318,7 @@ private final class CoreBluetoothWorker: NSObject, @unchecked Sendable, CBCentra
     }
 
     private func sendChallengeIfReady(for peripheral: CBPeripheral) {
-        guard authNotifyReady, !hasSentChallenge, let authCharacteristic else { return }
+        guard authNotifyReady, commandNotifyReady, !hasSentChallenge, let authCharacteristic else { return }
         hasSentChallenge = true
         onEvent(.companionStateChanged(.authenticating))
 
@@ -378,6 +394,9 @@ private final class CoreBluetoothWorker: NSObject, @unchecked Sendable, CBCentra
             return
         }
 
+        allowRetrieveConnected = true
+        consecutiveFailureCount = 0
+        nextRescanDelay = 0.6
         activePeripheral = peripheral
         companionCentral?.stopScan()
         onEvent(.companionStateChanged(.connecting))
@@ -397,16 +416,17 @@ private final class CoreBluetoothWorker: NSObject, @unchecked Sendable, CBCentra
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
         guard central === companionCentral, peripheral === activePeripheral else { return }
         let peripheralID = peripheral.identifier
+        let backoff = recordFailureBackoff()
+        nextRescanDelay = backoff
         disconnectCompanionIfNeeded()
         onEvent(.companionDisconnected(peripheralID: peripheralID, at: Date()))
-        scheduleCompanionRescan(after: 0.8)
+        scheduleCompanionRescan(after: backoff)
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
         guard central === companionCentral, peripheral === activePeripheral else { return }
         let peripheralID = peripheral.identifier
         let delay = nextRescanDelay
-        nextRescanDelay = 0.6
         disconnectCompanionIfNeeded()
 
         onEvent(.companionDisconnected(peripheralID: peripheralID, at: Date()))
@@ -422,6 +442,8 @@ private final class CoreBluetoothWorker: NSObject, @unchecked Sendable, CBCentra
         guard affectsPrimary else { return }
 
         let peripheralID = peripheral.identifier
+        allowRetrieveConnected = true
+        consecutiveFailureCount = 0
         nextRescanDelay = 0.4
         disconnectCompanionIfNeeded()
         onEvent(.companionDisconnected(peripheralID: peripheralID, at: Date()))
@@ -434,6 +456,7 @@ private final class CoreBluetoothWorker: NSObject, @unchecked Sendable, CBCentra
               let service = peripheral.services?.first(where: { $0.uuid == primaryServiceCBUUID })
         else {
             if peripheral === activePeripheral {
+                nextRescanDelay = recordFailureBackoff()
                 companionCentral?.cancelPeripheralConnection(peripheral)
             }
             return
@@ -448,6 +471,7 @@ private final class CoreBluetoothWorker: NSObject, @unchecked Sendable, CBCentra
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
         guard peripheral === activePeripheral, error == nil, let characteristics = service.characteristics else {
             if peripheral === activePeripheral {
+                nextRescanDelay = recordFailureBackoff()
                 companionCentral?.cancelPeripheralConnection(peripheral)
             }
             return
@@ -465,7 +489,8 @@ private final class CoreBluetoothWorker: NSObject, @unchecked Sendable, CBCentra
             }
         }
 
-        if authCharacteristic == nil {
+        if authCharacteristic == nil || commandCharacteristic == nil {
+            nextRescanDelay = recordFailureBackoff()
             companionCentral?.cancelPeripheralConnection(peripheral)
         }
     }
@@ -473,6 +498,7 @@ private final class CoreBluetoothWorker: NSObject, @unchecked Sendable, CBCentra
     func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
         guard peripheral === activePeripheral else { return }
         guard error == nil else {
+            nextRescanDelay = recordFailureBackoff()
             companionCentral?.cancelPeripheralConnection(peripheral)
             return
         }
@@ -482,6 +508,7 @@ private final class CoreBluetoothWorker: NSObject, @unchecked Sendable, CBCentra
             sendChallengeIfReady(for: peripheral)
         } else if characteristic.uuid == encryptedCommandCBUUID {
             commandNotifyReady = characteristic.isNotifying
+            sendChallengeIfReady(for: peripheral)
         }
     }
 
@@ -489,12 +516,14 @@ private final class CoreBluetoothWorker: NSObject, @unchecked Sendable, CBCentra
         guard peripheral === activePeripheral, let error else { return }
         if characteristic.uuid == authChallengeCBUUID {
             pendingChallenge = nil
-            nextRescanDelay = 1.5
+            nextRescanDelay = recordFailureBackoff()
             onEvent(.companionAuthFailed(reason: error.localizedDescription))
             companionCentral?.cancelPeripheralConnection(peripheral)
         } else if isAuthenticated,
                   characteristic.uuid == macStatusCBUUID || characteristic.uuid == encryptedCommandCBUUID {
             let peripheralID = peripheral.identifier
+            allowRetrieveConnected = true
+            consecutiveFailureCount = 0
             nextRescanDelay = 0.4
             disconnectCompanionIfNeeded()
             onEvent(.companionDisconnected(peripheralID: peripheralID, at: Date()))
@@ -514,6 +543,8 @@ private final class CoreBluetoothWorker: NSObject, @unchecked Sendable, CBCentra
                 try CryptoEngine.verify(response: response, for: challenge, sharedSecret: sharedSecret)
                 pendingChallenge = nil
                 isAuthenticated = true
+                allowRetrieveConnected = true
+                consecutiveFailureCount = 0
                 nextRescanDelay = 0.6
                 stopHandshakeWatchdog()
                 let name = peripheral.name ?? "iPhone"
@@ -522,7 +553,7 @@ private final class CoreBluetoothWorker: NSObject, @unchecked Sendable, CBCentra
                 peripheral.readRSSI()
             } catch {
                 pendingChallenge = nil
-                nextRescanDelay = 1.5
+                nextRescanDelay = recordFailureBackoff()
                 onEvent(.companionAuthFailed(reason: error.localizedDescription))
                 companionCentral?.cancelPeripheralConnection(peripheral)
             }
@@ -666,6 +697,8 @@ public final class MacBluetoothCentral {
             } else {
                 nearbyDevices.append(entry)
             }
+            let cutoff = timestamp.addingTimeInterval(-15)
+            nearbyDevices.removeAll { $0.lastSeenAt < cutoff }
             nearbyDevices.sort { $0.rssi > $1.rssi }
         }
     }
