@@ -514,7 +514,7 @@ struct MenuBarView: View {
 
     private func openSettings(tab: MacSettingsTab) {
         controller.selectedSettingsTab = tab
-        NSApp.activate(ignoringOtherApps: true)
+        AirLatchAppDelegate.shared?.prepareForSettingsWindow()
         openWindow(id: "settings")
     }
 }

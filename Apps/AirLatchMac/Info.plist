@@ -26,7 +26,11 @@
 	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>AirLatch uses Bluetooth locally to detect when your paired iPhone is nearby so it can automatically lock and unlock your Mac.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>AirLatch only uses Location access if you turn on Trusted Wi-Fi (to pause auto-lock on safe networks like home). macOS requires Location permission to see your current Wi-Fi network name; AirLatch never tracks or stores your location.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>AirLatch only uses Location access if you turn on Trusted Wi-Fi (to pause auto-lock on safe networks like home). macOS requires Location permission to see your current Wi-Fi network name; AirLatch never tracks or stores your location.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>AirLatch only uses Location access if you turn on Trusted Wi-Fi (to pause auto-lock on safe networks like home). macOS requires Location permission to see your current Wi-Fi network name; AirLatch never tracks or stores your location.</string>
 </dict>
 </plist>

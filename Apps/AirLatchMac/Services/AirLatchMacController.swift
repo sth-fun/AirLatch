@@ -520,6 +520,8 @@ public final class AirLatchMacController {
         activeCalibrationPoint = nil
         hudController.hide()
         bluetooth.setNearbyScanEnabled(false)
+        systemBridge.onLocationAuthorizationChanged = nil
+        systemBridge.stopLocationRequests()
         systemBridge.stopObservingSystemEvents()
     }
 
@@ -598,6 +600,20 @@ public final class AirLatchMacController {
                 self.execute(effects)
             }
         )
+
+        systemBridge.onLocationAuthorizationChanged = { [weak self] in
+            guard let self else { return }
+            Task {
+                await self.refreshDiagnostics()
+                let ssid = self.systemBridge.currentWiFiSSID()
+                self.currentWiFiSSID = ssid
+                if ssid != self.lastObservedWiFiSSID {
+                    self.lastObservedWiFiSSID = ssid
+                    let effects = self.stateMachine.handle(.wifiChanged(ssid: ssid, at: Date()))
+                    self.execute(effects)
+                }
+            }
+        }
     }
 
     private func startHeartbeat() {

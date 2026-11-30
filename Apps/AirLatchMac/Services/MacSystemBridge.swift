@@ -70,6 +70,10 @@ public final class MacSystemBridge: NSObject, CLLocationManagerDelegate {
     private var workspaceObservers: [NSObjectProtocol] = []
     private let locationManager = CLLocationManager()
     private var activeWakeAssertionID: IOPMAssertionID?
+    private var locationPromptTimeoutTask: Task<Void, Never>?
+    private var locationUpdateSafetyStopTask: Task<Void, Never>?
+
+    public var onLocationAuthorizationChanged: (@MainActor () -> Void)?
 
     public override init() {
         super.init()
@@ -315,7 +319,48 @@ public final class MacSystemBridge: NSObject, CLLocationManagerDelegate {
     }
 
     public func requestLocationPermission() {
-        locationManager.requestWhenInUseAuthorization()
+        stopLocationRequests()
+
+        guard CLLocationManager.locationServicesEnabled(),
+              locationManager.authorizationStatus == .notDetermined else {
+            openSystemSettings(.location)
+            onLocationAuthorizationChanged?()
+            return
+        }
+
+        if let delegate = AirLatchAppDelegate.shared {
+            delegate.prepareForSettingsWindow()
+        } else {
+            NSApp.setActivationPolicy(.regular)
+            NSApp.activate(ignoringOtherApps: true)
+        }
+
+        locationManager.desiredAccuracy = kCLLocationAccuracyReduced
+        locationManager.requestAlwaysAuthorization()
+        locationManager.startUpdatingLocation()
+
+        locationPromptTimeoutTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(1400))
+            guard !Task.isCancelled, let self else { return }
+            self.locationManager.stopUpdatingLocation()
+            if self.locationManager.authorizationStatus == .notDetermined && NSApp.isActive {
+                self.openSystemSettings(.location)
+            }
+        }
+
+        locationUpdateSafetyStopTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(15))
+            guard !Task.isCancelled, let self else { return }
+            self.locationManager.stopUpdatingLocation()
+        }
+    }
+
+    public func stopLocationRequests() {
+        locationPromptTimeoutTask?.cancel()
+        locationPromptTimeoutTask = nil
+        locationUpdateSafetyStopTask?.cancel()
+        locationUpdateSafetyStopTask = nil
+        locationManager.stopUpdatingLocation()
     }
 
     @discardableResult
@@ -569,6 +614,38 @@ public final class MacSystemBridge: NSObject, CLLocationManagerDelegate {
             }
         }
         return false
+    }
+
+    // MARK: - CLLocationManagerDelegate
+
+    nonisolated public func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        Task { @MainActor [weak self] in
+            self?.handleLocationAuthorizationUpdate()
+        }
+    }
+
+    nonisolated public func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        Task { @MainActor [weak self] in
+            self?.locationManager.stopUpdatingLocation()
+        }
+    }
+
+    nonisolated public func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        Task { @MainActor [weak self] in
+            self?.locationManager.stopUpdatingLocation()
+        }
+    }
+
+    private func handleLocationAuthorizationUpdate() {
+        let status = locationManager.authorizationStatus
+        if status != .notDetermined {
+            locationPromptTimeoutTask?.cancel()
+            locationPromptTimeoutTask = nil
+            locationUpdateSafetyStopTask?.cancel()
+            locationUpdateSafetyStopTask = nil
+            locationManager.stopUpdatingLocation()
+        }
+        onLocationAuthorizationChanged?()
     }
 
     private func mapLocationAuthorization(_ status: CLAuthorizationStatus) -> SystemPermissionStatus {
