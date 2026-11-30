@@ -80,102 +80,293 @@ jobs:
           DEVELOPER_ID_CERT_P12: ${{ secrets.APPLE_DEVELOPER_ID_CERT_P12 }}
           DEVELOPER_ID_CERT_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_CERT_PASSWORD }}
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
+          MAC_DEVELOPER_ID_PROFILE_BASE64: ${{ secrets.MAC_DEVELOPER_ID_PROFILE_BASE64 }}
           NOTARY_APPLE_ID: ${{ secrets.APPLE_NOTARY_APPLE_ID }}
           NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
           WORK_DIR="$RUNNER_TEMP/airlatch-release"
+          DERIVED_DATA="$WORK_DIR/derived"
           EXPORT_PATH="$WORK_DIR/export"
+          DMG_STAGE="$WORK_DIR/dmg-stage"
           STAGE_DIR="release-assets"
-          mkdir -p "$WORK_DIR" "$EXPORT_PATH" "$STAGE_DIR"
+          KEYCHAIN_PATH="$WORK_DIR/signing.keychain-db"
+          KEYCHAIN_PASS="airlatch-ci-temp"
+          CERT_FILE="$WORK_DIR/devid.p12"
+          ASC_KEY_FILE="$WORK_DIR/AuthKey_${ASC_KEY_ID:-unused}.p8"
+          RUNTIME_ENTITLEMENTS="$WORK_DIR/AirLatchMac-DeveloperID.entitlements"
+
+          mkdir -p "$WORK_DIR" "$EXPORT_PATH" "$DMG_STAGE" "$STAGE_DIR"
+
+          cleanup_mac_credentials() {
+            security delete-keychain "$KEYCHAIN_PATH" >/dev/null 2>&1 || true
+            rm -f "$CERT_FILE" "$ASC_KEY_FILE" "$RUNTIME_ENTITLEMENTS"
+          }
+          trap cleanup_mac_credentials EXIT
 
           APP_PATH="$EXPORT_PATH/AirLatchMac.app"
           ZIP_PATH="$STAGE_DIR/${ASSET_PREFIX}-macos.zip"
           DMG_PATH="$STAGE_DIR/${ASSET_PREFIX}-macos.dmg"
 
-          if [ -n "${DEVELOPER_ID_CERT_P12}" ] && [ -n "${DEVELOPER_ID_CERT_PASSWORD}" ] && [ -n "${TEAM_ID}" ]; then
-            KEYCHAIN_PATH="$WORK_DIR/signing.keychain-db"
-            KEYCHAIN_PASS="airlatch-ci-temp"
-            CERT_FILE="$WORK_DIR/devid.p12"
+          xcodebuild build \
+            -project AirLatch.xcodeproj \
+            -scheme AirLatchMac \
+            -configuration Release \
+            -destination "platform=macOS" \
+            -derivedDataPath "$DERIVED_DATA" \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO
 
-            cleanup_keychain() {
-              security delete-keychain "$KEYCHAIN_PATH" >/dev/null 2>&1 || true
-              rm -f "$CERT_FILE"
-            }
-            trap cleanup_keychain EXIT
+          BUILT_APP="$DERIVED_DATA/Build/Products/Release/AirLatchMac.app"
+          if [ ! -d "$BUILT_APP" ]; then
+            echo "Missing built app at $BUILT_APP" >&2
+            exit 1
+          fi
+          ditto "$BUILT_APP" "$APP_PATH"
+          rm -rf "$APP_PATH/Contents/_CodeSignature" "$APP_PATH/Contents/embedded.provisionprofile"
+
+          APP_SHORT=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist")
+          APP_BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP_PATH/Contents/Info.plist")
+          if [ "$APP_SHORT" != "$VERSION" ] || [ "$APP_BUILD" != "$BUILD_NUMBER" ]; then
+            echo "Built Info.plist mismatch: got ${APP_SHORT} (${APP_BUILD}), expected ${VERSION} (${BUILD_NUMBER})" >&2
+            exit 1
+          fi
+
+          if [ -n "${DEVELOPER_ID_CERT_P12}" ] && [ -n "${DEVELOPER_ID_CERT_PASSWORD}" ] && [ -n "${TEAM_ID}" ]; then
+            echo "Signing AirLatchMac ${VERSION} (${BUILD_NUMBER}) with Developer ID Application..."
 
             printf '%s' "$DEVELOPER_ID_CERT_P12" | tr -d '[:space:]' | base64 --decode > "$CERT_FILE"
             security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
             security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
             security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
-            security import "$CERT_FILE" -k "$KEYCHAIN_PATH" -P "$DEVELOPER_ID_CERT_PASSWORD" -T /usr/bin/codesign
-            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+            security import "$CERT_FILE" -k "$KEYCHAIN_PATH" -P "$DEVELOPER_ID_CERT_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+            security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
             security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain-db
 
-            EXPORT_PLIST="$WORK_DIR/ExportOptions.plist"
-            sed "s/__TEAM_ID__/$TEAM_ID/g" packaging/ExportOptions-DeveloperID.plist > "$EXPORT_PLIST"
+            IDENTITY_LIST=$(security find-identity -v -p codesigning "$KEYCHAIN_PATH")
+            DEV_ID_SHA1=$(python3 - "$IDENTITY_LIST" "$TEAM_ID" <<'PY'
+          import re, sys
 
-            ARCHIVE_PATH="$WORK_DIR/AirLatchMac.xcarchive"
-            xcodebuild archive \
-              -project AirLatch.xcodeproj \
-              -scheme AirLatchMac \
-              -configuration Release \
-              -archivePath "$ARCHIVE_PATH" \
-              MARKETING_VERSION="$VERSION" \
-              CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
-              DEVELOPMENT_TEAM="$TEAM_ID" \
-              CODE_SIGN_STYLE=Manual \
-              CODE_SIGN_IDENTITY="Developer ID Application"
+          text, team_id = sys.argv[1], sys.argv[2].strip()
+          fallback = None
+          for line in text.splitlines():
+              match = re.match(r'^\s*\d+\)\s+([0-9A-Fa-f]{40})\s+"([^"]*Developer ID Application[^"]*)"', line)
+              if match:
+                  sha1, cn = match.group(1), match.group(2)
+                  if f"({team_id})" in cn:
+                      print(sha1)
+                      raise SystemExit(0)
+                  if fallback is None:
+                      fallback = sha1
+          if fallback:
+              print(fallback)
+              raise SystemExit(0)
+          raise SystemExit(f"No Developer ID Application identity found in temporary keychain:\n{text}")
+          PY
+            )
 
-            xcodebuild -exportArchive \
-              -archivePath "$ARCHIVE_PATH" \
-              -exportOptionsPlist "$EXPORT_PLIST" \
-              -exportPath "$EXPORT_PATH"
+            HAS_MAC_PROFILE=false
+            if [ -n "${MAC_DEVELOPER_ID_PROFILE_BASE64}" ]; then
+              printf '%s' "$MAC_DEVELOPER_ID_PROFILE_BASE64" | tr -d '[:space:]' | base64 --decode > "$APP_PATH/Contents/embedded.provisionprofile"
+              HAS_MAC_PROFILE=true
+            fi
 
+            python3 - Apps/AirLatchMac/AirLatchMac.entitlements "$RUNTIME_ENTITLEMENTS" "$TEAM_ID" "$HAS_MAC_PROFILE" <<'PY'
+          import plistlib, sys
+
+          src, dst, team_id, has_profile = sys.argv[1:5]
+          with open(src, "rb") as fp:
+              data = plistlib.load(fp)
+          if has_profile == "true":
+              groups = data.get("keychain-access-groups") or []
+              data["keychain-access-groups"] = [
+                  g.replace("$(AppIdentifierPrefix)", f"{team_id}.") for g in groups
+              ]
+          else:
+              data.pop("keychain-access-groups", None)
+          with open(dst, "wb") as fp:
+              plistlib.dump(data, fp)
+          PY
+
+            python3 - "$APP_PATH/Contents" "$DEV_ID_SHA1" <<'PY'
+          import os, pathlib, subprocess, sys
+
+          contents_dir = pathlib.Path(sys.argv[1])
+          identity = sys.argv[2]
+          main_exec = (contents_dir / "MacOS" / "AirLatchMac").resolve()
+          macho_magics = {
+              b"\xfe\xed\xfa\xce",
+              b"\xce\xfa\xed\xfe",
+              b"\xfe\xed\xfa\xcf",
+              b"\xcf\xfa\xed\xfe",
+              b"\xca\xfe\xba\xbe",
+              b"\xbe\xba\xfe\xca",
+          }
+
+          def is_macho(path: pathlib.Path) -> bool:
+              if path.is_symlink() or not path.is_file():
+                  return False
+              with path.open("rb") as fp:
+                  return fp.read(4) in macho_magics
+
+          targets = []
+          for root, dirs, files in os.walk(contents_dir, topdown=False):
+              root_path = pathlib.Path(root)
+              for name in files:
+                  fp = root_path / name
+                  if fp.resolve() == main_exec:
+                      continue
+                  if fp.suffix in {".dylib", ".so"} or is_macho(fp):
+                      targets.append(fp)
+              for dname in dirs:
+                  dp = root_path / dname
+                  if dp.suffix in {".framework", ".xpc", ".appex", ".app"}:
+                      targets.append(dp)
+
+          for target in targets:
+              subprocess.run(
+                  ["codesign", "--force", "--options", "runtime", "--timestamp", "--sign", identity, str(target)],
+                  check=True,
+              )
+          PY
+
+            codesign --force --options runtime --timestamp \
+              --entitlements "$RUNTIME_ENTITLEMENTS" \
+              --sign "$DEV_ID_SHA1" \
+              "$APP_PATH"
+
+            codesign --verify --deep --strict --verbose=2 "$APP_PATH"
             ditto -c -k --keepParent "$APP_PATH" "$ZIP_PATH"
 
+            has_notary_asc=false
+            if [ -n "${ASC_KEY_ID}" ] && [ -n "${ASC_ISSUER_ID}" ] && [ -n "${ASC_PRIVATE_KEY_BASE64}" ]; then
+              printf '%s' "$ASC_PRIVATE_KEY_BASE64" | tr -d '[:space:]' | base64 --decode > "$ASC_KEY_FILE"
+              chmod 600 "$ASC_KEY_FILE"
+              if ! grep -q "BEGIN PRIVATE KEY" "$ASC_KEY_FILE"; then
+                echo "Decoded ASC_PRIVATE_KEY_BASE64 does not contain a PEM private key header." >&2
+                exit 1
+              fi
+              has_notary_asc=true
+            fi
+
+            has_notary_apple_id=false
             if [ -n "${NOTARY_APPLE_ID}" ] && [ -n "${NOTARY_PASSWORD}" ]; then
-              xcrun notarytool submit "$ZIP_PATH" \
-                --apple-id "$NOTARY_APPLE_ID" \
-                --team-id "$TEAM_ID" \
-                --password "$NOTARY_PASSWORD" \
-                --wait
+              has_notary_apple_id=true
+            fi
+
+            notarize_file() {
+              local target="$1"
+              local sub_json="$WORK_DIR/notary-submit.json"
+              : > "$sub_json"
+              if [ "$has_notary_asc" = true ]; then
+                xcrun notarytool submit "$target" \
+                  --key "$ASC_KEY_FILE" \
+                  --key-id "$ASC_KEY_ID" \
+                  --issuer "$ASC_ISSUER_ID" \
+                  --wait \
+                  --output-format json > "$sub_json" || true
+              elif [ "$has_notary_apple_id" = true ]; then
+                xcrun notarytool submit "$target" \
+                  --apple-id "$NOTARY_APPLE_ID" \
+                  --team-id "$TEAM_ID" \
+                  --password "$NOTARY_PASSWORD" \
+                  --wait \
+                  --output-format json > "$sub_json" || true
+              else
+                return 0
+              fi
+
+              cat "$sub_json"
+              local result_info
+              result_info=$(python3 - "$sub_json" <<'PY'
+          import json, sys
+
+          with open(sys.argv[1], "r", encoding="utf-8") as fp:
+              raw = fp.read().strip()
+          if not raw:
+              raise SystemExit("notarytool submit returned empty JSON output.")
+          data = json.loads(raw)
+          print(data.get("id", ""))
+          print(data.get("status", ""))
+          PY
+              )
+              local sub_id status
+              sub_id=$(printf '%s\n' "$result_info" | sed -n '1p')
+              status=$(printf '%s\n' "$result_info" | sed -n '2p')
+              echo "Notarization $(basename "$target"): id=${sub_id} status=${status}"
+              if [ "$status" != "Accepted" ]; then
+                if [ -n "$sub_id" ]; then
+                  if [ "$has_notary_asc" = true ]; then
+                    xcrun notarytool log "$sub_id" \
+                      --key "$ASC_KEY_FILE" \
+                      --key-id "$ASC_KEY_ID" \
+                      --issuer "$ASC_ISSUER_ID" >&2 || true
+                  elif [ "$has_notary_apple_id" = true ]; then
+                    xcrun notarytool log "$sub_id" \
+                      --apple-id "$NOTARY_APPLE_ID" \
+                      --team-id "$TEAM_ID" \
+                      --password "$NOTARY_PASSWORD" >&2 || true
+                  fi
+                fi
+                return 1
+              fi
+            }
+
+            NOTARY_MODE="Disabled"
+            if [ "$has_notary_asc" = true ] || [ "$has_notary_apple_id" = true ]; then
+              if [ "$has_notary_asc" = true ]; then
+                NOTARY_MODE="App Store Connect API Key"
+              else
+                NOTARY_MODE="Apple ID"
+              fi
+              notarize_file "$ZIP_PATH"
               xcrun stapler staple "$APP_PATH"
+              xcrun stapler validate "$APP_PATH"
+              spctl --assess --type execute -vv "$APP_PATH"
               ditto -c -k --keepParent "$APP_PATH" "$ZIP_PATH"
             fi
 
-            hdiutil create -volname "AirLatch" -srcfolder "$APP_PATH" -ov -format UDZO "$DMG_PATH"
+            ditto "$APP_PATH" "$DMG_STAGE/AirLatchMac.app"
+            ln -sfn /Applications "$DMG_STAGE/Applications"
+            hdiutil create -volname "AirLatch" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_PATH"
+            codesign --force --timestamp --sign "$DEV_ID_SHA1" "$DMG_PATH"
 
-            if [ -n "${NOTARY_APPLE_ID}" ] && [ -n "${NOTARY_PASSWORD}" ]; then
-              xcrun notarytool submit "$DMG_PATH" \
-                --apple-id "$NOTARY_APPLE_ID" \
-                --team-id "$TEAM_ID" \
-                --password "$NOTARY_PASSWORD" \
-                --wait
+            if [ "$has_notary_asc" = true ] || [ "$has_notary_apple_id" = true ]; then
+              notarize_file "$DMG_PATH"
               xcrun stapler staple "$DMG_PATH"
+              xcrun stapler validate "$DMG_PATH"
+              spctl -a -t open --context context:primary-signature -vv "$DMG_PATH"
             fi
-          else
-            DERIVED_DATA="$WORK_DIR/derived"
-            xcodebuild build \
-              -project AirLatch.xcodeproj \
-              -scheme AirLatchMac \
-              -configuration Release \
-              -destination "platform=macOS" \
-              -derivedDataPath "$DERIVED_DATA" \
-              MARKETING_VERSION="$VERSION" \
-              CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
-              CODE_SIGNING_ALLOWED=NO
 
-            BUILT_APP="$DERIVED_DATA/Build/Products/Release/AirLatchMac.app"
-            if [ ! -d "$BUILT_APP" ]; then
-              echo "Missing built app at $BUILT_APP" >&2
-              exit 1
-            fi
-            ditto "$BUILT_APP" "$APP_PATH"
+            {
+              echo "### macOS Release Build Succeeded"
+              echo ""
+              echo "- Version: \`${VERSION}\` (\`#${BUILD_NUMBER}\`)"
+              echo "- Signing: Developer ID Application (\`${TEAM_ID}\`)"
+              echo "- Notarization: ${NOTARY_MODE}"
+              echo "- Checksums:"
+              echo '  ```text'
+              shasum -a 256 "$DMG_PATH" "$ZIP_PATH"
+              echo '  ```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Building ad-hoc signed AirLatchMac ${VERSION} (${BUILD_NUMBER}) (Developer ID secrets not configured)."
             codesign --force --deep --sign - "$APP_PATH"
             ditto -c -k --keepParent "$APP_PATH" "$ZIP_PATH"
-            hdiutil create -volname "AirLatch" -srcfolder "$APP_PATH" -ov -format UDZO "$DMG_PATH"
+            ditto "$APP_PATH" "$DMG_STAGE/AirLatchMac.app"
+            ln -sfn /Applications "$DMG_STAGE/Applications"
+            hdiutil create -volname "AirLatch" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_PATH"
+            {
+              echo "### macOS Release Build Succeeded (Ad-hoc Fallback)"
+              echo ""
+              echo "- Version: \`${VERSION}\` (\`#${BUILD_NUMBER}\`)"
+              echo "- Signing: Ad-hoc (Developer ID secrets not configured)"
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
 
           shasum -a 256 "$DMG_PATH" "$ZIP_PATH"

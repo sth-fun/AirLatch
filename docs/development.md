@@ -40,7 +40,8 @@ For signed local device runs in Xcode, select your own Apple Developer Team (`DE
 ### macOS (`AirLatchMac` — `app.sthfun.airlatch.mac`)
 - Distributed outside the Mac App Store (uses `login.framework` immediate lock, global `CGEvent` input, `AXIsProcessTrusted`, and `CoreWLAN`).
 - Enable **Hardened Runtime** (`ENABLE_HARDENED_RUNTIME = YES`) and **Keychain Sharing** (`keychain-access-groups` in [AirLatchMac.entitlements](../Apps/AirLatchMac/AirLatchMac.entitlements)).
-- Export with a **Developer ID Application** certificate so macOS Data Protection Keychain (`kSecUseDataProtectionKeychain = true`) persists items cleanly across app updates without repeated ACL prompts. Ad-hoc/unsigned local builds automatically fall back to Legacy Login Keychain on `errSecMissingEntitlement (-34018)`.
+- Export with a **Developer ID Application** certificate so Gatekeeper trusts the binary and macOS Data Protection Keychain (`kSecUseDataProtectionKeychain = true`, when embedded with a matching Mac provisioning profile) persists items cleanly across app updates without repeated ACL prompts. Ad-hoc or profileless Developer ID builds automatically fall back to Login Keychain on `errSecMissingEntitlement (-34018)`.
+- Automated Developer ID signing and notarization in [release.yml](../.github/workflows/release.yml) uses `APPLE_TEAM_ID`, `APPLE_DEVELOPER_ID_CERT_P12`, and `APPLE_DEVELOPER_ID_CERT_PASSWORD`, authenticating `xcrun notarytool` with the shared App Store Connect API Key (`ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY_BASE64`) or optional `APPLE_NOTARY_APPLE_ID` / `APPLE_NOTARY_PASSWORD` fallback (and optional `MAC_DEVELOPER_ID_PROFILE_BASE64` when Data Protection Keychain embedding is desired).
 
 ### iOS (`AirLatchiOS` — `app.sthfun.airlatch.ios`)
 - Uses public APIs only (`bluetooth-peripheral` background mode, `LocalAuthentication`, `UserNotifications`, `AVFoundation`).
@@ -72,7 +73,7 @@ To build, sign, notarize, staple, and create `.zip` + `.dmg` artifacts locally:
    ```
 4. Update `version` (`"X.Y.Z,N"`) and `sha256` in [packaging/homebrew/airlatch.rb](../packaging/homebrew/airlatch.rb) after publishing assets (`AirLatch-vX.Y.Z-buildN-macos.dmg` and `.zip`).
 
-Automated CI releases trigger on pushing `v*` tags (or manually via `workflow_dispatch`) via [release.yml](../.github/workflows/release.yml) and use [release_meta.py](../scripts/release_meta.py) + [extract_changelog.py](../scripts/extract_changelog.py) to stamp `build = git rev-list --count HEAD`, build macOS Release artifacts (Developer ID if GitHub Secrets are configured, ad-hoc fallback otherwise), optionally archive and upload `AirLatchiOS` to TestFlight when App Store Connect secrets are set, attach SHA-256 checksums, and publish the GitHub release.
+Automated CI releases trigger on pushing `v*` tags (or manually via `workflow_dispatch`) via [release.yml](../.github/workflows/release.yml) and use [release_meta.py](../scripts/release_meta.py) + [extract_changelog.py](../scripts/extract_changelog.py) to stamp `build = git rev-list --count HEAD`, build macOS Release artifacts (Developer ID signed and notarized via App Store Connect API Key or Apple ID credentials when configured, ad-hoc fallback otherwise), optionally archive and upload `AirLatchiOS` to TestFlight when App Store Connect secrets are set, attach SHA-256 checksums, and publish the GitHub release.
 
 ---
 
