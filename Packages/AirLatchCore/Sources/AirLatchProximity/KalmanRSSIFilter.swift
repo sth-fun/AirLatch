@@ -95,8 +95,8 @@ public struct KalmanRSSIFilter: Codable, Equatable, Sendable {
         }
 
         let innovation = medianValue - currentEstimate
-        // Boost process noise when sustained approach raises RSSI significantly so returning to desk snaps quickly.
-        let effectiveProcessNoise = innovation >= 5.0 ? max(processNoise * 4.0, 2.5) : processNoise
+        // Scale process noise proportionally when sustained approach raises RSSI significantly.
+        let effectiveProcessNoise = innovation >= 5.0 ? processNoise * 3.0 : processNoise
         let priorCovariance = errorCovariance + effectiveProcessNoise
         let kalmanGain = priorCovariance / (priorCovariance + measurementNoise)
         let updatedEstimate = currentEstimate + kalmanGain * (medianValue - currentEstimate)

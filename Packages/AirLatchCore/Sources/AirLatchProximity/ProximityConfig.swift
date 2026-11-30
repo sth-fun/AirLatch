@@ -79,7 +79,7 @@ public struct ProximityConfig: Codable, Equatable, Sendable {
         gracePeriodSeconds: TimeInterval = 3.0,
         signalLostTimeoutSeconds: TimeInterval = 8.0,
         inputActivityCooldownSeconds: TimeInterval = 5.0,
-        unlockDebounceSamples: Int = 2,
+        unlockDebounceSamples: Int = 3,
         autoLockNotificationWindowSeconds: TimeInterval = 3.0,
         wakeGracePeriodSeconds: TimeInterval = 4.0,
         unlockRequestTTLSeconds: TimeInterval = BLEConstants.defaultUnlockRequestTTLSeconds,

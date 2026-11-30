@@ -79,20 +79,25 @@ struct KalmanRSSIFilterTests {
 
     @Test("Approach boost converges rapidly on sustained walk-back while median still blocks single spikes")
     func approachBoostConvergesQuicklyAfterMedian() {
-        var filter = KalmanRSSIFilter(preset: .balanced)
+        var balanced = KalmanRSSIFilter(preset: .balanced)
+        var steady = KalmanRSSIFilter(preset: .steady)
         for _ in 0..<3 {
-            _ = filter.update(rawRSSI: -78)
+            _ = balanced.update(rawRSSI: -78)
+            _ = steady.update(rawRSSI: -78)
         }
-        #expect(filter.estimate == -78)
+        #expect(balanced.estimate == -78)
 
         // Single strong multipath spike must be completely rejected by the 3-point median stage.
-        let afterSpike = filter.update(rawRSSI: -45)
+        let afterSpike = balanced.update(rawRSSI: -45)
         #expect(afterSpike == -78)
+        _ = steady.update(rawRSSI: -45)
 
-        // Next sample still sees [-78, -45, -48] -> median -48, triggering approach covariance boost.
-        _ = filter.update(rawRSSI: -48)
-        // Third sample shifts window to [-45, -48, -48] -> median -48; >75% of the +30 dBm step completes in 3 samples.
-        let afterApproach = filter.update(rawRSSI: -48)!
+        // Sustained approach converges rapidly (>75% of +30 dBm step in 3 samples) while steady stays calmer.
+        _ = balanced.update(rawRSSI: -48)
+        _ = steady.update(rawRSSI: -48)
+        let afterApproach = balanced.update(rawRSSI: -48)!
+        let steadyApproach = steady.update(rawRSSI: -48)!
         #expect(afterApproach > -56.0)
+        #expect(steadyApproach < afterApproach)
     }
 }

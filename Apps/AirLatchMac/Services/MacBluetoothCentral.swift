@@ -303,7 +303,7 @@ private final class CoreBluetoothWorker: NSObject, @unchecked Sendable, CBCentra
     private func startRSSIPolling() {
         stopRSSIPolling()
         let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now() + .milliseconds(150), repeating: .milliseconds(400))
+        timer.schedule(deadline: .now() + .milliseconds(400), repeating: .milliseconds(400))
         timer.setEventHandler { [weak self] in
             guard let self, self.isAuthenticated, let peripheral = self.activePeripheral else { return }
             peripheral.readRSSI()
