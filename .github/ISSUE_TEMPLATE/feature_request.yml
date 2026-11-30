@@ -1,0 +1,27 @@
+name: Feature Request
+description: Suggest an enhancement, workflow improvement, or new capability for AirLatch.
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: What workflow friction or missing capability are you trying to solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: How would you expect this feature or setting to behave on macOS and/or iOS?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or References
+      description: Optional mockups, workarounds, or related security considerations.
+    validations:
+      required: false

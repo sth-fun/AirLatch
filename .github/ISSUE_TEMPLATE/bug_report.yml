@@ -1,0 +1,74 @@
+name: Bug Report
+description: Report a crash, connection drop, incorrect distance reading, or UI bug in AirLatch.
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue! On macOS, open **Settings → About → Copy Version** to grab your exact version and build number.
+  - type: input
+    id: version
+    attributes:
+      label: AirLatch Version & Build
+      description: Found under Settings → About (e.g. AirLatch 1.0.0 (Build 14)).
+      placeholder: "e.g. AirLatch 1.0.0 (Build 14)"
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - macOS (AirLatchMac)
+        - iOS (AirLatchiOS)
+        - Both (macOS + iOS)
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: macOS / iOS Versions & Device Models
+      placeholder: "e.g. macOS 15.4 (MacBook Pro M3), iOS 18.4 (iPhone 16 Pro)"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected Area
+      options:
+        - Pairing & Authentication
+        - Bluetooth Reconnect / Background Restoration
+        - Distance Estimation & Calibration
+        - Auto-Lock / Countdown HUD / Safe Wi-Fi
+        - Auto Unlock / Confirm on iPhone / Keychain
+        - Menu Bar / Dock / Settings UI
+        - Other
+    validations:
+      required: false
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the actual behavior and what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Minimal steps to reliably reproduce the issue.
+      placeholder: |
+        1. Open AirLatchMac and pair with AirLatchiOS ...
+        2. Walk away / open Settings / trigger unlock ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Screenshots & Context
+      description: Optional screenshots, unlock mode, FileVault state, or auxiliary Apple Watch setup.
+    validations:
+      required: false
