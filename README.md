@@ -54,17 +54,16 @@ Built with **Swift 6**, **SwiftUI**, **CoreBluetooth**, and **ChaCha20-Poly1305*
 
 ### macOS (`AirLatchMac`, macOS 14.0+)
 
-Download the latest release package from [**GitHub Releases**](https://github.com/sth-fun/AirLatch/releases):
+Download the latest notarized disk image from [**GitHub Releases**](https://github.com/sth-fun/AirLatch/releases):
 
 | Artifact | Format | Notes |
 | :--- | :--- | :--- |
 | `AirLatch-v<version>-build<N>-macos.dmg` | Disk Image | Drag **AirLatchMac.app** to **Applications** |
-| `AirLatch-v<version>-build<N>-macos.zip` | Archive | Extract **AirLatchMac.app** directly |
 
 Verify the download checksum in Terminal:
 
 ```zsh
-shasum -a 256 AirLatch-v*-macos.*
+shasum -a 256 AirLatch-v*-macos.dmg
 ```
 
 ### iOS Companion (`AirLatchiOS`, iOS 17.0+) & Building from Source

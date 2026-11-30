@@ -60,7 +60,11 @@ fi
 
 Update [CHANGELOG.md](../../../CHANGELOG.md):
 - Keep an empty `## [Unreleased]` heading at the top.
-- Add or update `## [X.Y.Z] - YYYY-MM-DD` grouped under `### Added`, `### Changed`, `### Fixed`, `### Security`, or `### Performance & Reliability`.
+- Add or update `## [X.Y.Z] - YYYY-MM-DD` grouped under `### Added`, `### Changed`, or `### Fixed`.
+- **User-facing changelog rule (strict)**:
+  - Include ONLY user-visible features, behavior changes, or notable user-impacting fixes written in plain, non-technical English.
+  - Do **not** list internal refactors, CI/workflow/build/packaging/script changes, test suites, dependency pinning, or internal symbol/module names.
+  - Condense all internal refactors, optimizations, ops/tooling work, and minor bug fixes into a single bullet under `### Fixed`: `- Fixed various bugs and improved stability.`
 - Verify extraction succeeds:
 
 ```zsh
@@ -116,13 +120,12 @@ gh release view vX.Y.Z --json tagName,name,isDraft,url,assets --jq '{tag: .tagNa
 
 Expected assets for build `#N`:
 - `AirLatch-vX.Y.Z-buildN-macos.dmg`
-- `AirLatch-vX.Y.Z-buildN-macos.zip`
 
 - If iOS TestFlight secrets are configured in GitHub Actions, `release.yml` also archives `AirLatchiOS` and uploads the build to App Store Connect / TestFlight automatically.
 
 ### 7. Optional: Local Developer ID Notarization, Homebrew Cask & TestFlight
 
-- For locally notarized Developer ID `.dmg`/`.zip` packaging (instead of ad-hoc CI builds without signing secrets), run `./scripts/release-macos.sh --version X.Y.Z --team-id YOUR_TEAM_ID --notary-profile AirLatchNotary` and update `sha256` + upload to the release.
+- For locally notarized Developer ID `.dmg` packaging (instead of CI), run `./scripts/release-macos.sh --version X.Y.Z --team-id YOUR_TEAM_ID --notary-profile AirLatchNotary` and update `sha256` + upload to the release.
 - Update [packaging/homebrew/airlatch.rb](../../../packaging/homebrew/airlatch.rb) with the published `.dmg` SHA-256 when distributing via Homebrew.
 - For TestFlight-only verification without cutting a GitHub Release tag, run the `Release` workflow manually via `workflow_dispatch` with an empty `tag` and `upload_ios_testflight=true`. Promote verified TestFlight builds directly to App Store review in App Store Connect without re-uploading.
 

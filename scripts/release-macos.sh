@@ -22,7 +22,7 @@ Options:
   --build-number <int>        Bundle build number (default: git rev-list --count HEAD)
   --team-id <team_id>         Apple Developer Team ID (or set AIRLATCH_TEAM_ID)
   --notary-profile <profile>  xcrun notarytool keychain profile (default: AirLatchNotary)
-  --output-dir <path>         Output directory for archive/zip/dmg (default: ./dist)
+  --output-dir <path>         Output directory for archive/dmg (default: ./dist)
   --dry-run                   Validate arguments and print commands without signing/notarizing
   -h, --help                  Show this help text
 EOF
@@ -94,7 +94,7 @@ ARCHIVE_PATH="$WORK_DIR/AirLatchMac.xcarchive"
 EXPORT_PATH="$WORK_DIR/export"
 EXPORT_PLIST="$WORK_DIR/ExportOptions.plist"
 APP_PATH="$EXPORT_PATH/AirLatchMac.app"
-ZIP_PATH="$OUTPUT_DIR/${ASSET_PREFIX}-macos.zip"
+NOTARY_ZIP="$WORK_DIR/AirLatchMac-notary.zip"
 DMG_PATH="$OUTPUT_DIR/${ASSET_PREFIX}-macos.dmg"
 
 run_cmd() {
@@ -130,11 +130,10 @@ run_cmd xcodebuild -exportArchive \
   -exportOptionsPlist "$EXPORT_PLIST" \
   -exportPath "$EXPORT_PATH"
 
-# 3. Package zip for app notarization and staple app ticket
-run_cmd ditto -c -k --keepParent "$APP_PATH" "$ZIP_PATH"
-run_cmd xcrun notarytool submit "$ZIP_PATH" --keychain-profile "$NOTARY_PROFILE" --wait
+# 3. Temporarily zip for app notarization and staple app ticket
+run_cmd ditto -c -k --keepParent "$APP_PATH" "$NOTARY_ZIP"
+run_cmd xcrun notarytool submit "$NOTARY_ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
 run_cmd xcrun stapler staple "$APP_PATH"
-run_cmd ditto -c -k --keepParent "$APP_PATH" "$ZIP_PATH"
 
 # 4. Create DMG, notarize, staple, and assess Gatekeeper acceptance
 run_cmd hdiutil create -volname "AirLatch" -srcfolder "$APP_PATH" -ov -format UDZO "$DMG_PATH"
@@ -143,12 +142,11 @@ run_cmd xcrun stapler staple "$DMG_PATH"
 run_cmd spctl --assess --type execute -vv "$APP_PATH"
 
 if [[ "$DRY_RUN" == false ]]; then
-  ZIP_SHA="$(shasum -a 256 "$ZIP_PATH" | awk '{print $1}')"
+  rm -f "$NOTARY_ZIP"
   DMG_SHA="$(shasum -a 256 "$DMG_PATH" | awk '{print $1}')"
   echo ""
-  echo "Release artifacts ready:"
-  echo "  ZIP: $ZIP_PATH (sha256: $ZIP_SHA)"
+  echo "Release artifact ready:"
   echo "  DMG: $DMG_PATH (sha256: $DMG_SHA)"
 else
-  echo "[dry-run] Compute sha256 for $ZIP_PATH and $DMG_PATH"
+  echo "[dry-run] Compute sha256 for $DMG_PATH"
 fi

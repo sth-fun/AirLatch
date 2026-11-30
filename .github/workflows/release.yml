@@ -104,12 +104,12 @@ jobs:
 
           cleanup_mac_credentials() {
             security delete-keychain "$KEYCHAIN_PATH" >/dev/null 2>&1 || true
-            rm -f "$CERT_FILE" "$ASC_KEY_FILE" "$RUNTIME_ENTITLEMENTS"
+            rm -f "$CERT_FILE" "$ASC_KEY_FILE" "$RUNTIME_ENTITLEMENTS" "$NOTARY_ZIP"
           }
           trap cleanup_mac_credentials EXIT
 
           APP_PATH="$EXPORT_PATH/AirLatchMac.app"
-          ZIP_PATH="$STAGE_DIR/${ASSET_PREFIX}-macos.zip"
+          NOTARY_ZIP="$WORK_DIR/AirLatchMac-notary.zip"
           DMG_PATH="$STAGE_DIR/${ASSET_PREFIX}-macos.dmg"
 
           xcodebuild build \
@@ -241,7 +241,7 @@ jobs:
               "$APP_PATH"
 
             codesign --verify --deep --strict --verbose=2 "$APP_PATH"
-            ditto -c -k --keepParent "$APP_PATH" "$ZIP_PATH"
+            ditto -c -k --keepParent "$APP_PATH" "$NOTARY_ZIP"
 
             has_notary_asc=false
             if [ -n "${ASC_KEY_ID}" ] && [ -n "${ASC_ISSUER_ID}" ] && [ -n "${ASC_PRIVATE_KEY_BASE64}" ]; then
@@ -324,11 +324,10 @@ jobs:
               else
                 NOTARY_MODE="Apple ID"
               fi
-              notarize_file "$ZIP_PATH"
+              notarize_file "$NOTARY_ZIP"
               xcrun stapler staple "$APP_PATH"
               xcrun stapler validate "$APP_PATH"
               spctl --assess --type execute -vv "$APP_PATH"
-              ditto -c -k --keepParent "$APP_PATH" "$ZIP_PATH"
             fi
 
             ditto "$APP_PATH" "$DMG_STAGE/AirLatchMac.app"
@@ -351,13 +350,12 @@ jobs:
               echo "- Notarization: ${NOTARY_MODE}"
               echo "- Checksums:"
               echo '  ```text'
-              shasum -a 256 "$DMG_PATH" "$ZIP_PATH"
+              shasum -a 256 "$DMG_PATH"
               echo '  ```'
             } >> "$GITHUB_STEP_SUMMARY"
           else
             echo "Building ad-hoc signed AirLatchMac ${VERSION} (${BUILD_NUMBER}) (Developer ID secrets not configured)."
             codesign --force --deep --sign - "$APP_PATH"
-            ditto -c -k --keepParent "$APP_PATH" "$ZIP_PATH"
             ditto "$APP_PATH" "$DMG_STAGE/AirLatchMac.app"
             ln -sfn /Applications "$DMG_STAGE/Applications"
             hdiutil create -volname "AirLatch" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_PATH"
@@ -369,13 +367,13 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
-          shasum -a 256 "$DMG_PATH" "$ZIP_PATH"
+          shasum -a 256 "$DMG_PATH"
 
       - name: Upload macOS release artifacts
         uses: actions/upload-artifact@v6
         with:
           name: airlatch-macos-release
-          path: release-assets/${{ needs.verify.outputs.asset_prefix }}-macos.*
+          path: release-assets/${{ needs.verify.outputs.asset_prefix }}-macos.dmg
           retention-days: 7
 
   build_ios_testflight:
@@ -690,13 +688,10 @@ jobs:
         shell: bash
         run: |
           DMG_ASSET="release-assets/${ASSET_PREFIX}-macos.dmg"
-          ZIP_ASSET="release-assets/${ASSET_PREFIX}-macos.zip"
-          for file in "$DMG_ASSET" "$ZIP_ASSET"; do
-            if [ ! -f "$file" ]; then
-              echo "Missing expected asset: $file" >&2
-              exit 1
-            fi
-          done
+          if [ ! -f "$DMG_ASSET" ]; then
+            echo "Missing expected asset: $DMG_ASSET" >&2
+            exit 1
+          fi
 
           if ! python3 scripts/extract_changelog.py --tag "$TAG" --out release-notes.md 2>/dev/null; then
             PREV_TAG=$(git describe --tags --abbrev=0 --match "v*" "${TAG}^" 2>/dev/null || true)
@@ -717,7 +712,7 @@ jobs:
             echo "### Downloads & Checksums (SHA-256)"
             echo ""
             echo '```text'
-            (cd release-assets && sha256sum "${ASSET_PREFIX}-macos.dmg" "${ASSET_PREFIX}-macos.zip")
+            (cd release-assets && sha256sum "${ASSET_PREFIX}-macos.dmg")
             echo '```'
           } >> release-notes.md
 
@@ -730,7 +725,6 @@ jobs:
         shell: bash
         run: |
           DMG_ASSET="release-assets/${ASSET_PREFIX}-macos.dmg"
-          ZIP_ASSET="release-assets/${ASSET_PREFIX}-macos.zip"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" \
               --draft=false \
@@ -738,12 +732,10 @@ jobs:
               --notes-file release-notes.md
             gh release upload "$TAG" \
               "$DMG_ASSET" \
-              "$ZIP_ASSET" \
               --clobber
           else
             gh release create "$TAG" \
               "$DMG_ASSET" \
-              "$ZIP_ASSET" \
               --title "AirLatch $TAG (build $BUILD_NUMBER)" \
               --notes-file release-notes.md
           fi

@@ -54,7 +54,7 @@ For signed local device runs in Xcode, select your own Apple Developer Team (`DE
 
 ## 4. Notarized macOS Release Script
 
-To build, sign, notarize, staple, and create `.zip` + `.dmg` artifacts locally:
+To build, sign, notarize, staple, and create a `.dmg` artifact locally:
 
 1. Store App Store Connect notarization credentials once:
    ```zsh
@@ -71,7 +71,7 @@ To build, sign, notarize, staple, and create `.zip` + `.dmg` artifacts locally:
    ```zsh
    ./scripts/release-macos.sh --version 1.0.0 --team-id YOUR_TEAM_ID --notary-profile AirLatchNotary
    ```
-4. Update `version` (`"X.Y.Z,N"`) and `sha256` in [packaging/homebrew/airlatch.rb](../packaging/homebrew/airlatch.rb) after publishing assets (`AirLatch-vX.Y.Z-buildN-macos.dmg` and `.zip`).
+4. Update `version` (`"X.Y.Z,N"`) and `sha256` in [packaging/homebrew/airlatch.rb](../packaging/homebrew/airlatch.rb) after publishing `AirLatch-vX.Y.Z-buildN-macos.dmg`.
 
 Automated CI releases trigger on pushing `v*` tags (or manually via `workflow_dispatch`) via [release.yml](../.github/workflows/release.yml) and use [release_meta.py](../scripts/release_meta.py) + [extract_changelog.py](../scripts/extract_changelog.py) to stamp `build = git rev-list --count HEAD`, build macOS Release artifacts (Developer ID signed and notarized via App Store Connect API Key or Apple ID credentials when configured, ad-hoc fallback otherwise), optionally archive and upload `AirLatchiOS` to TestFlight when App Store Connect secrets are set, attach SHA-256 checksums, and publish the GitHub release.
 

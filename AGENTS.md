@@ -86,6 +86,6 @@ xcodebuild -project AirLatch.xcodeproj -scheme AirLatchMac -configuration Debug 
 xcodebuild -project AirLatch.xcodeproj -scheme AirLatchiOS -configuration Debug -destination "generic/platform=iOS Simulator" CODE_SIGNING_ALLOWED=NO build
 ```
 
-- Releases follow [CHANGELOG.md](CHANGELOG.md) and `.agents/skills/release/SKILL.md`: ensure notes exist under `## [X.Y.Z] - YYYY-MM-DD`, bump/verify via `scripts/release_meta.py`, and tag `vX.Y.Z` so `.github/workflows/release.yml` builds and publishes `AirLatch-vX.Y.Z-buildN-macos.dmg` and `.zip` with SHA-256 checksums.
+- Releases follow [CHANGELOG.md](CHANGELOG.md) and `.agents/skills/release/SKILL.md`: ensure concise user-facing notes exist under `## [X.Y.Z] - YYYY-MM-DD`, bump/verify via `scripts/release_meta.py`, and tag `vX.Y.Z` so `.github/workflows/release.yml` builds and publishes `AirLatch-vX.Y.Z-buildN-macos.dmg` with SHA-256 checksums.
 - Keep `DESIGN.md` and `dist/` untracked and excluded from commits.
 - Keep commits small, scoped, and clean; never commit personal filesystem paths, signing certificates, or Apple Developer Team/device identifiers.
