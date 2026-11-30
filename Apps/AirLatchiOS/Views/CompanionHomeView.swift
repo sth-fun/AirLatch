@@ -181,6 +181,9 @@ struct CompanionHomeView: View {
                 if let errorBanner = controller.errorBanner {
                     bannerView(text: errorBanner, color: palette.rose)
                 }
+
+                versionFooter(palette: palette)
+                    .padding(.top, 4)
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
@@ -225,6 +228,8 @@ struct CompanionHomeView: View {
                         .foregroundStyle(palette.subtle)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 12)
+
+                    versionFooter(palette: palette)
                 }
                 .padding(.top, 4)
             }
@@ -556,5 +561,22 @@ struct CompanionHomeView: View {
         case .autoUnlock: return "Auto Unlock"
         case .confirmOnIPhone: return "Confirm"
         }
+    }
+
+    private var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0"
+    }
+
+    private var buildNumber: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
+    }
+
+    private func versionFooter(palette: AirLatchIOSPalette) -> some View {
+        Text("AirLatch \(appVersion) (Build \(buildNumber))")
+            .font(.system(size: 11))
+            .monospacedDigit()
+            .foregroundStyle(palette.subtle)
+            .frame(maxWidth: .infinity)
+            .multilineTextAlignment(.center)
     }
 }
