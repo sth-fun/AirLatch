@@ -9,6 +9,7 @@ public enum MacSettingsTab: String, CaseIterable, Hashable, Identifiable, Sendab
     case devices
     case thresholds
     case security
+    case about
 
     public var id: Self { self }
 
@@ -22,6 +23,8 @@ public enum MacSettingsTab: String, CaseIterable, Hashable, Identifiable, Sendab
             return "Auto-Lock"
         case .security:
             return "Security"
+        case .about:
+            return "About"
         }
     }
 
@@ -35,6 +38,8 @@ public enum MacSettingsTab: String, CaseIterable, Hashable, Identifiable, Sendab
             return "dot.radiowaves.left.and.right"
         case .security:
             return "lock.shield"
+        case .about:
+            return "info.circle"
         }
     }
 }
