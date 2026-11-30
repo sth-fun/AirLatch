@@ -81,6 +81,7 @@ public final class AirLatchMacController {
     private struct BluetoothSyncSnapshot: Equatable {
         let pairingPayload: PairingPayload?
         let isMonitoringActive: Bool
+        let primaryPeripheralID: UUID?
         let passiveDeviceIDs: Set<UUID>
     }
 
@@ -519,7 +520,7 @@ public final class AirLatchMacController {
         calibrationTask = nil
         activeCalibrationPoint = nil
         hudController.hide()
-        bluetooth.setNearbyScanEnabled(false)
+        bluetooth.shutdown()
         systemBridge.onLocationAuthorizationChanged = nil
         systemBridge.stopLocationRequests()
         systemBridge.stopObservingSystemEvents()
@@ -598,6 +599,7 @@ public final class AirLatchMacController {
                 guard let self else { return }
                 let effects = self.stateMachine.handle(.systemDidWake(at: Date()))
                 self.execute(effects)
+                self.bluetooth.reconnectIfNeeded()
             }
         )
 
@@ -697,9 +699,11 @@ public final class AirLatchMacController {
                 .filter { $0.role == .passiveAuxiliary && $0.isEnabled }
                 .map(\.id)
         )
+        let primaryID = primaryIPhone?.id
         let snapshot = BluetoothSyncSnapshot(
             pairingPayload: pairingPayload,
             isMonitoringActive: config.isEnabled,
+            primaryPeripheralID: primaryID,
             passiveDeviceIDs: passiveIDs
         )
         guard snapshot != lastSyncedBluetoothState else { return }
@@ -707,6 +711,7 @@ public final class AirLatchMacController {
         bluetooth.updateConfiguration(
             pairingPayload: pairingPayload,
             isMonitoringActive: config.isEnabled,
+            primaryPeripheralID: primaryID,
             passiveDeviceIDs: passiveIDs
         )
     }
