@@ -27,6 +27,27 @@ public final class LocalAuthService {
         }
     }
 
+    /// SF Symbol representing the device's available biometric mechanism.
+    public var biometrySystemImage: String {
+        let context = LAContext()
+        var error: NSError?
+        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
+            return "lock.shield"
+        }
+        switch context.biometryType {
+        case .faceID:
+            return "faceid"
+        case .touchID:
+            return "touchid"
+        case .opticID:
+            return "opticid"
+        case .none:
+            return "lock.shield"
+        @unknown default:
+            return "lock.shield"
+        }
+    }
+
     /// Evaluates biometrics (falling back to device passcode when biometrics are unavailable).
     public func authenticate(reason: String) async throws {
         let context = LAContext()

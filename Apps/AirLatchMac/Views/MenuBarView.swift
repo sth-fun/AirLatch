@@ -9,6 +9,11 @@ struct MenuBarView: View {
     let controller: AirLatchMacController
     @Environment(\.openWindow) private var openWindow
     @Environment(\.colorScheme) private var colorScheme
+    @State private var sliderPreviewMeters: Double?
+
+    private var displayedLockDistanceMeters: Double {
+        sliderPreviewMeters ?? controller.config.lockDistanceMeters
+    }
 
     var body: some View {
         let palette = AirLatchMacPalette(colorScheme: colorScheme)
@@ -60,7 +65,8 @@ struct MenuBarView: View {
                 isOn: Binding(
                     get: { controller.config.isEnabled },
                     set: { controller.setMonitoringEnabled($0) }
-                )
+                ),
+                accessibilityLabel: "Enable AirLatch"
             )
         }
     }
@@ -176,7 +182,7 @@ struct MenuBarView: View {
 
                 Spacer()
 
-                Text("Lock past \(ProximityDistanceEstimator.formatMeters(controller.config.lockDistanceMeters))")
+                Text("Lock past \(ProximityDistanceEstimator.formatMeters(displayedLockDistanceMeters))")
                     .font(.system(size: 12))
                     .foregroundStyle(palette.muted)
                     .monospacedDigit()
@@ -187,11 +193,15 @@ struct MenuBarView: View {
             VStack(alignment: .leading, spacing: 10) {
                 AirLatchCleanSlider(
                     value: Binding(
-                        get: { min(max(controller.config.lockDistanceMeters, 1.0), 8.0) },
-                        set: { controller.setAwayLockDistanceMeters($0) }
+                        get: { min(max(displayedLockDistanceMeters, 1.0), 8.0) },
+                        set: { sliderPreviewMeters = $0 }
                     ),
                     range: 1.0...8.0,
-                    step: 0.1
+                    step: 0.1,
+                    onEditingEnded: { finalMeters in
+                        sliderPreviewMeters = nil
+                        controller.setAwayLockDistanceMeters(finalMeters)
+                    }
                 )
 
                 HStack(spacing: 6) {
@@ -207,8 +217,9 @@ struct MenuBarView: View {
     }
 
     private func lockPresetButton(_ title: String, meters: Double) -> some View {
-        let isSelected = abs(controller.config.lockDistanceMeters - meters) < 0.06
+        let isSelected = abs(displayedLockDistanceMeters - meters) < 0.06
         return Button {
+            sliderPreviewMeters = nil
             controller.setAwayLockDistanceMeters(meters)
         } label: {
             Text(title)
@@ -358,7 +369,7 @@ struct MenuBarView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.system(size: 12))
-                        .foregroundStyle(palette.amber)
+                        .foregroundStyle(palette.amberText)
 
                     Text("Finish unlock setup")
                         .font(.system(size: 11.5))
@@ -392,7 +403,7 @@ struct MenuBarView: View {
                     openSettings(tab: .security)
                 }
                 .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(palette.emerald)
+                .foregroundStyle(palette.emeraldText)
                 .buttonStyle(.plain)
             }
             Spacer(minLength: 4)
@@ -421,7 +432,7 @@ struct MenuBarView: View {
             }
             .buttonStyle(.plain)
             .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(palette.emerald)
+            .foregroundStyle(palette.emeraldText)
 
             Spacer()
 
@@ -437,25 +448,39 @@ struct MenuBarView: View {
 
     // MARK: - Status Helpers
 
+    @ViewBuilder
     private var statusPill: some View {
-        let info = statusPillPresentation
-        return AirLatchMacPill(text: info.text, tone: info.tone)
+        switch controller.state {
+        case .paused(let until) where until != nil:
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let info = statusPillPresentation(at: context.date)
+                AirLatchMacPill(text: info.text, tone: info.tone)
+            }
+        case .awayPending:
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let info = statusPillPresentation(at: context.date)
+                AirLatchMacPill(text: info.text, tone: info.tone)
+            }
+        default:
+            let info = statusPillPresentation(at: .now)
+            AirLatchMacPill(text: info.text, tone: info.tone)
+        }
     }
 
-    private var statusPillPresentation: (text: String, tone: AirLatchMacPillTone) {
+    private func statusPillPresentation(at now: Date) -> (text: String, tone: AirLatchMacPillTone) {
         switch controller.state {
         case .disabled:
             return ("Off", .muted)
         case .paused(let until):
             if let until {
-                let remainingMinutes = max(1, Int(ceil(until.timeIntervalSinceNow / 60)))
+                let remainingMinutes = max(1, Int(ceil(until.timeIntervalSince(now) / 60)))
                 return ("Paused · \(remainingMinutes)m", .sky)
             }
             return ("Paused", .sky)
         case .trustedNetwork:
             return ("Safe Wi-Fi", .sky)
         case .awayPending(_, let lockAt):
-            let remaining = max(0, Int(ceil(lockAt.timeIntervalSinceNow)))
+            let remaining = max(0, Int(ceil(lockAt.timeIntervalSince(now))))
             return ("Locking in \(remaining)s", .amber)
         case .awayLocked, .manualLockedWaitDeparture:
             return ("Locked", .amber)

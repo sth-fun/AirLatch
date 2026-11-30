@@ -67,8 +67,10 @@ private struct AirLatchIOSPalette: Sendable {
     }
 
     var emerald: Color { Color(red: 16 / 255, green: 185 / 255, blue: 129 / 255) }
+    var emeraldText: Color { isDark ? emerald : Color(red: 4 / 255, green: 120 / 255, blue: 87 / 255) }
     var emeraldInk: Color { Color(red: 4 / 255, green: 47 / 255, blue: 46 / 255) }
     var amber: Color { Color(red: 245 / 255, green: 158 / 255, blue: 11 / 255) }
+    var amberText: Color { isDark ? amber : Color(red: 180 / 255, green: 83 / 255, blue: 9 / 255) }
     var amberInk: Color { Color(red: 28 / 255, green: 25 / 255, blue: 23 / 255) }
     var rose: Color { Color(red: 244 / 255, green: 63 / 255, blue: 94 / 255) }
     var switchOff: Color { Color(red: 148 / 255, green: 163 / 255, blue: 184 / 255).opacity(0.35) }
@@ -104,9 +106,9 @@ private struct AirLatchIOSPill: View {
     private func colors(palette: AirLatchIOSPalette) -> (Color, Color) {
         switch tone {
         case .green:
-            return (palette.emerald, palette.emerald.opacity(0.18))
+            return (palette.emeraldText, palette.emerald.opacity(0.18))
         case .amber:
-            return (palette.amber, palette.amber.opacity(0.20))
+            return (palette.amberText, palette.amber.opacity(0.20))
         case .sky:
             return (palette.sky, palette.sky.opacity(0.18))
         case .rose:
@@ -119,6 +121,7 @@ private struct AirLatchIOSPill: View {
 
 private struct AirLatchIOSSwitch: View {
     @Binding var isOn: Bool
+    var accessibilityLabel: String = "Toggle"
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isEnabled) private var isEnabled
@@ -147,6 +150,8 @@ private struct AirLatchIOSSwitch: View {
         .buttonStyle(.plain)
         .opacity(isEnabled ? 1.0 : 0.45)
         .sensoryFeedback(.selection, trigger: isOn)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityValue(isOn ? "On" : "Off")
         .accessibilityAddTraits(.isToggle)
     }
 }
@@ -388,6 +393,9 @@ struct CompanionHomeView: View {
                     .padding(.top, 4)
                     .onAppear {
                         isBeaconAnimating = true
+                    }
+                    .onDisappear {
+                        isBeaconAnimating = false
                     }
 
                     VStack(spacing: 6) {
@@ -655,7 +663,7 @@ struct CompanionHomeView: View {
             HStack {
                 Text(isPaused ? "Resume Auto-Lock" : "Pause Auto-Lock for 30 Minutes")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(isPaused ? palette.emerald : palette.text)
+                    .foregroundStyle(isPaused ? palette.emeraldText : palette.text)
 
                 Spacer()
 
@@ -711,7 +719,7 @@ struct CompanionHomeView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(palette.text)
             Spacer()
-            AirLatchIOSSwitch(isOn: isOn)
+            AirLatchIOSSwitch(isOn: isOn, accessibilityLabel: title)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 13)
@@ -724,11 +732,17 @@ struct CompanionHomeView: View {
     }
 
     private func mode3ConfirmationCard(_ request: PendingUnlockRequest, palette: AirLatchIOSPalette) -> some View {
-        VStack(spacing: 16) {
+        let requiresBiometry = controller.requireFaceIDForUnlock
+        let promptText = requiresBiometry
+            ? "You're back near your desk. Tap Unlock to authenticate with \(controller.localAuth.biometryDisplayName)."
+            : "You're back near your desk. Tap Unlock to unlock your Mac."
+        let unlockIcon = requiresBiometry ? controller.localAuth.biometrySystemImage : "lock.open.fill"
+
+        return VStack(spacing: 16) {
             HStack {
                 Text("UNLOCK REQUEST")
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(palette.amber)
+                    .foregroundStyle(palette.amberText)
 
                 Spacer()
 
@@ -749,7 +763,7 @@ struct CompanionHomeView: View {
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(palette.text)
 
-                Text("You're back near your desk. Tap Unlock to authenticate with \(controller.localAuth.biometryDisplayName).")
+                Text(promptText)
                     .font(.system(size: 12.5))
                     .foregroundStyle(palette.muted)
                     .multilineTextAlignment(.center)
@@ -763,9 +777,9 @@ struct CompanionHomeView: View {
                 .buttonStyle(AirLatchIOSButtonStyle(variant: .neutral))
 
                 Button {
-                    controller.approvePendingUnlock(requireBiometryCheck: true)
+                    controller.approvePendingUnlock(requireBiometryCheck: requiresBiometry)
                 } label: {
-                    Label("Unlock Mac", systemImage: "faceid")
+                    Label("Unlock Mac", systemImage: unlockIcon)
                 }
                 .buttonStyle(AirLatchIOSButtonStyle(variant: .primary))
             }

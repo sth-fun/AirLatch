@@ -91,8 +91,10 @@ struct AirLatchMacPalette: Sendable {
     }
 
     var emerald: Color { Color(red: 16 / 255, green: 185 / 255, blue: 129 / 255) }
+    var emeraldText: Color { isDark ? emerald : Color(red: 4 / 255, green: 120 / 255, blue: 87 / 255) }
     var emeraldInk: Color { Color(red: 4 / 255, green: 47 / 255, blue: 46 / 255) }
     var amber: Color { Color(red: 245 / 255, green: 158 / 255, blue: 11 / 255) }
+    var amberText: Color { isDark ? amber : Color(red: 180 / 255, green: 83 / 255, blue: 9 / 255) }
     var amberInk: Color { Color(red: 28 / 255, green: 25 / 255, blue: 23 / 255) }
     var rose: Color { Color(red: 244 / 255, green: 63 / 255, blue: 94 / 255) }
     var switchOff: Color { Color(red: 148 / 255, green: 163 / 255, blue: 184 / 255).opacity(0.35) }
@@ -131,9 +133,9 @@ struct AirLatchMacPill: View {
     private func colors(palette: AirLatchMacPalette) -> (Color, Color) {
         switch tone {
         case .green:
-            return (palette.emerald, palette.emerald.opacity(0.18))
+            return (palette.emeraldText, palette.emerald.opacity(0.18))
         case .amber:
-            return (palette.amber, palette.amber.opacity(0.20))
+            return (palette.amberText, palette.amber.opacity(0.20))
         case .sky:
             return (palette.sky, palette.sky.opacity(0.18))
         case .rose:
@@ -149,6 +151,7 @@ struct AirLatchMacPill: View {
 /// Prototype 40x22 pt capsule toggle switch replacing oversized native macOS toggles.
 struct AirLatchMacSwitch: View {
     @Binding var isOn: Bool
+    var accessibilityLabel: String = "Toggle"
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isEnabled) private var isEnabled
@@ -176,6 +179,8 @@ struct AirLatchMacSwitch: View {
         }
         .buttonStyle(.plain)
         .opacity(isEnabled ? 1.0 : 0.5)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityValue(isOn ? "On" : "Off")
         .accessibilityAddTraits(.isToggle)
     }
 }
@@ -187,6 +192,7 @@ struct AirLatchCleanSlider: View {
     @Binding var value: Double
     let range: ClosedRange<Double>
     var step: Double = 0.5
+    var onEditingEnded: ((Double) -> Void)?
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isEnabled) private var isEnabled
@@ -227,22 +233,50 @@ struct AirLatchCleanSlider: View {
                 DragGesture(minimumDistance: 0)
                     .onChanged { gesture in
                         guard isEnabled else { return }
-                        let rawX = min(max(gesture.location.x - (thumbSize * 0.5), 0), usableWidth)
-                        let pct = rawX / usableWidth
-                        let rawValue = range.lowerBound + pct * span
-                        let snapped = step > 0
-                            ? (rawValue / step).rounded() * step
-                            : rawValue
-                        let rounded = (snapped * 1000).rounded() / 1000
-                        let clamped = min(max(rounded, range.lowerBound), range.upperBound)
+                        let clamped = snappedValue(at: gesture.location.x, thumbSize: thumbSize, usableWidth: usableWidth, span: span)
                         if abs(clamped - value) > 0.001 {
                             value = clamped
                         }
+                    }
+                    .onEnded { gesture in
+                        guard isEnabled else { return }
+                        let finalValue = snappedValue(at: gesture.location.x, thumbSize: thumbSize, usableWidth: usableWidth, span: span)
+                        if abs(finalValue - value) > 0.001 {
+                            value = finalValue
+                        }
+                        onEditingEnded?(finalValue)
                     }
             )
         }
         .frame(height: 18)
         .opacity(isEnabled ? 1.0 : 0.5)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Lock Distance")
+        .accessibilityValue(ProximityDistanceEstimator.formatMeters(value))
+        .accessibilityAdjustableAction { direction in
+            guard isEnabled else { return }
+            let delta = step > 0 ? step : 0.1
+            let rawNext: Double = switch direction {
+            case .increment: value + delta
+            case .decrement: value - delta
+            @unknown default: value
+            }
+            let updated = quantized(rawNext)
+            value = updated
+            onEditingEnded?(updated)
+        }
+    }
+
+    private func snappedValue(at locationX: CGFloat, thumbSize: CGFloat, usableWidth: CGFloat, span: Double) -> Double {
+        let rawX = min(max(locationX - (thumbSize * 0.5), 0), usableWidth)
+        let pct = rawX / usableWidth
+        return quantized(range.lowerBound + pct * span)
+    }
+
+    private func quantized(_ rawValue: Double) -> Double {
+        let snapped = step > 0 ? (rawValue / step).rounded() * step : rawValue
+        let rounded = (snapped * 1000).rounded() / 1000
+        return min(max(rounded, range.lowerBound), range.upperBound)
     }
 }
 
@@ -409,7 +443,7 @@ struct AirLatchMacToggleRow: View {
 
             Spacer(minLength: 8)
 
-            AirLatchMacSwitch(isOn: $isOn)
+            AirLatchMacSwitch(isOn: $isOn, accessibilityLabel: title)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)

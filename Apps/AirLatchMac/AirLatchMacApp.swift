@@ -19,15 +19,15 @@ struct AirLatchMacApp: App {
     var body: some Scene {
         MenuBarExtra {
             MenuBarView(controller: controller)
+        } label: {
+            Image(controller.menuBarIconName)
+                .renderingMode(.template)
+                .accessibilityLabel("AirLatch")
                 .onAppear {
                     appDelegate.onWillTerminate = { [controller] in
                         controller.shutdown()
                     }
                 }
-        } label: {
-            Image(controller.menuBarIconName)
-                .renderingMode(.template)
-                .accessibilityLabel("AirLatch")
         }
         .menuBarExtraStyle(.window)
 

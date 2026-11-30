@@ -224,7 +224,7 @@ private struct GeneralSettingsTab: View {
                     HStack(spacing: 10) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .font(.system(size: 12))
-                            .foregroundStyle(palette.amber)
+                            .foregroundStyle(palette.amberText)
 
                         Text("Requires your Mac login password and Accessibility permission.")
                             .font(.system(size: 11.5))
@@ -347,6 +347,7 @@ private struct DevicesSettingsTab: View {
     let controller: AirLatchMacController
     @Environment(\.colorScheme) private var colorScheme
     @State private var copiedLink = false
+    @State private var copiedLinkResetTask: Task<Void, Never>?
     @State private var showUnpairAlert = false
     @State private var showQRCodeSheet = false
     @State private var showAddAccessory = false
@@ -518,7 +519,8 @@ private struct DevicesSettingsTab: View {
                                     isOn: Binding(
                                         get: { device.isEnabled },
                                         set: { _ in controller.toggleTrackedDeviceEnabled(id: device.id) }
-                                    )
+                                    ),
+                                    accessibilityLabel: device.name
                                 )
 
                                 Button {
@@ -582,6 +584,7 @@ private struct DevicesSettingsTab: View {
         }
         .onDisappear {
             controller.setNearbyScanEnabled(false)
+            copiedLinkResetTask?.cancel()
         }
         .onChange(of: showAddAccessory) { _, expanded in
             if !expanded {
@@ -664,7 +667,7 @@ private struct DevicesSettingsTab: View {
         } else if controller.bluetooth.lastAuthError != nil {
             Text("Found an iPhone with an older pairing. Tap Unpair Mac on your iPhone, then scan this QR code.")
                 .font(.system(size: 11.5))
-                .foregroundStyle(palette.amber)
+                .foregroundStyle(palette.amberText)
                 .fixedSize(horizontal: false, vertical: true)
         } else if controller.bluetooth.connectionState == .connecting
             || controller.bluetooth.connectionState == .authenticating {
@@ -693,11 +696,13 @@ private struct DevicesSettingsTab: View {
     }
 
     private func copyPairingLink() {
+        copiedLinkResetTask?.cancel()
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(controller.pairingURLString, forType: .string)
         copiedLink = true
-        Task {
+        copiedLinkResetTask = Task {
             try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
             copiedLink = false
         }
     }
@@ -720,6 +725,11 @@ private struct DistanceRulesSettingsTab: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var newSSID = ""
     @State private var showAdvanced = false
+    @State private var sliderPreviewMeters: Double?
+
+    private var displayedLockDistanceMeters: Double {
+        sliderPreviewMeters ?? controller.config.lockDistanceMeters
+    }
 
     var body: some View {
         let palette = AirLatchMacPalette(colorScheme: colorScheme)
@@ -728,17 +738,21 @@ private struct DistanceRulesSettingsTab: View {
             VStack(alignment: .leading, spacing: 12) {
                 ProximityDistanceBarView(
                     currentDistanceMeters: controller.representativeEstimatedDistanceMeters,
-                    lockDistanceMeters: controller.config.lockDistanceMeters,
+                    lockDistanceMeters: displayedLockDistanceMeters,
                     zone: controller.currentZone
                 )
 
                 AirLatchCleanSlider(
                     value: Binding(
-                        get: { min(max(controller.config.lockDistanceMeters, 1.0), 8.0) },
-                        set: { meters in controller.setAwayLockDistanceMeters(meters) }
+                        get: { min(max(displayedLockDistanceMeters, 1.0), 8.0) },
+                        set: { sliderPreviewMeters = $0 }
                     ),
                     range: 1.0...8.0,
-                    step: 0.1
+                    step: 0.1,
+                    onEditingEnded: { finalMeters in
+                        sliderPreviewMeters = nil
+                        controller.setAwayLockDistanceMeters(finalMeters)
+                    }
                 )
 
                 HStack(spacing: 8) {
@@ -1103,15 +1117,16 @@ private struct DistanceRulesSettingsTab: View {
                 palette.sky
             )
         case .completed(let message):
-            return (message, palette.emerald)
+            return (message, palette.emeraldText)
         case .failed(let message):
             return (message, palette.rose)
         }
     }
 
     private func presetButton(title: String, meters: Double) -> some View {
-        let isSelected = abs(controller.config.lockDistanceMeters - meters) < 0.06
+        let isSelected = abs(displayedLockDistanceMeters - meters) < 0.06
         return Button(title) {
+            sliderPreviewMeters = nil
             controller.setAwayLockDistanceMeters(meters)
         }
         .buttonStyle(AirLatchMacButtonStyle(variant: isSelected ? .primary : .neutral, compact: true))
@@ -1126,11 +1141,15 @@ private struct DistanceRulesSettingsTab: View {
     }
 
     private var distanceSummaryText: String {
-        let lockLabel = ProximityDistanceEstimator.formatMeters(controller.config.lockDistanceMeters)
+        let lockLabel = ProximityDistanceEstimator.formatMeters(displayedLockDistanceMeters)
         if controller.config.unlockMode == .lockOnly {
             return "Your Mac locks automatically once your iPhone stays farther than \(lockLabel)."
         }
-        let unlockLabel = ProximityDistanceEstimator.formatMeters(controller.config.unlockDistanceMeters)
+        var previewConfig = controller.config
+        if let sliderPreviewMeters {
+            previewConfig.setAwayLockDistanceMeters(sliderPreviewMeters)
+        }
+        let unlockLabel = ProximityDistanceEstimator.formatMeters(previewConfig.unlockDistanceMeters)
         return "Locks past \(lockLabel), and unlocks again when you return within \(unlockLabel)."
     }
 
@@ -1170,10 +1189,10 @@ private struct SecurityPermissionsSettingsTab: View {
                     HStack {
                         HStack(spacing: 6) {
                             Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(palette.emerald)
+                                .foregroundStyle(palette.emeraldText)
                             Text("Password saved privately on this Mac")
                                 .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(palette.emerald)
+                                .foregroundStyle(palette.emeraldText)
                         }
 
                         Spacer()
@@ -1233,7 +1252,7 @@ private struct SecurityPermissionsSettingsTab: View {
                 if let passwordFeedback {
                     Text(passwordFeedback.message)
                         .font(.system(size: 11.5))
-                        .foregroundStyle(passwordFeedback.isError ? palette.rose : palette.emerald)
+                        .foregroundStyle(passwordFeedback.isError ? palette.rose : palette.emeraldText)
                 }
 
                 Text("Stored only in this Mac's Keychain — never synced to iCloud. After restarting with FileVault enabled, macOS still requires typing your password once manually.")
@@ -1375,6 +1394,7 @@ private struct SecurityPermissionsSettingsTab: View {
 
     private func savePassword() {
         let candidate = passwordInput
+        guard !isVerifyingPassword, !candidate.isEmpty else { return }
         isVerifyingPassword = true
         passwordFeedback = nil
         Task {

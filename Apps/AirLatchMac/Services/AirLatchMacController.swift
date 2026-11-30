@@ -87,8 +87,14 @@ public final class AirLatchMacController {
     public let systemBridge: MacSystemBridge
     public let bluetooth: MacBluetoothCentral
 
+    private struct BluetoothSyncSnapshot: Equatable {
+        let pairingPayload: PairingPayload?
+        let isMonitoringActive: Bool
+        let passiveDeviceIDs: Set<UUID>
+    }
+
     public private(set) var stateMachine: ProximityStateMachine
-    public private(set) var pairingPayload: PairingPayload
+    public private(set) var pairingPayload: PairingPayload?
     public private(set) var rssiHistory: [RSSISamplePoint] = []
     public private(set) var permissions = PermissionDiagnostics()
     public private(set) var isLaunchAtLoginEnabled = false
@@ -110,6 +116,7 @@ public final class AirLatchMacController {
     private var lastObservedMediaCallState = false
     private var lastObservedWiFiSSID: String?
     private var lastStatusSyncAt: Date = .distantPast
+    private var lastSyncedBluetoothState: BluetoothSyncSnapshot?
 
     public init() {
         let keychain = MacKeychainStore()
@@ -134,7 +141,8 @@ public final class AirLatchMacController {
             config: loadedConfig,
             initialScreenLocked: bridge.isScreenCurrentlyLocked
         )
-        self.pairingPayload = loadedPairing
+        self.pairingPayload = loadedPairing.payload
+        self.lastErrorBanner = loadedPairing.startupError
         self.keychainBackend = keychain.activeBackend
         self.hasStoredMacPassword = keychain.hasUnlockPassword()
         self.isLaunchAtLoginEnabled = bridge.isLaunchAtLoginEnabled
@@ -201,7 +209,7 @@ public final class AirLatchMacController {
     }
 
     public var pairingURLString: String {
-        (try? pairingPayload.toPairingURL().absoluteString) ?? ""
+        (try? pairingPayload?.toPairingURL().absoluteString) ?? ""
     }
 
     public var menuBarIconName: String {
@@ -481,7 +489,7 @@ public final class AirLatchMacController {
         do {
             let macName = Host.current().localizedName ?? "Mac"
             let fresh = try PairingPayload.generate(
-                macDeviceID: pairingPayload.macDeviceID,
+                macDeviceID: pairingPayload?.macDeviceID ?? UUID(),
                 macName: macName
             )
             try keychainStore.savePairingPayload(fresh)
@@ -768,6 +776,13 @@ public final class AirLatchMacController {
                 .filter { $0.role == .passiveAuxiliary && $0.isEnabled }
                 .map(\.id)
         )
+        let snapshot = BluetoothSyncSnapshot(
+            pairingPayload: pairingPayload,
+            isMonitoringActive: config.isEnabled,
+            passiveDeviceIDs: passiveIDs
+        )
+        guard snapshot != lastSyncedBluetoothState else { return }
+        lastSyncedBluetoothState = snapshot
         bluetooth.updateConfiguration(
             pairingPayload: pairingPayload,
             isMonitoringActive: config.isEnabled,
@@ -821,7 +836,7 @@ public final class AirLatchMacController {
             case .sendUnlockRequest(let challengeID, let expiresAt):
                 let command = AirLatchCommand.unlockRequest(
                     challengeID: challengeID,
-                    macName: pairingPayload.macName,
+                    macName: pairingPayload?.macName ?? (Host.current().localizedName ?? "Mac"),
                     expiresAt: expiresAt,
                     sentAt: now
                 )
@@ -844,6 +859,7 @@ public final class AirLatchMacController {
     }
 
     private func pushStatusPayload(event: MacStatusEvent, at now: Date) {
+        guard let pairingPayload else { return }
         let payload = stateMachine.makeStatusPayload(
             macDeviceID: pairingPayload.macDeviceID,
             macName: pairingPayload.macName,
@@ -869,13 +885,24 @@ public final class AirLatchMacController {
         }
     }
 
-    private static func loadOrCreatePairingPayload(using keychain: MacKeychainStore) -> PairingPayload {
+    private static func loadOrCreatePairingPayload(
+        using keychain: MacKeychainStore
+    ) -> (payload: PairingPayload?, startupError: String?) {
         if let existing = try? keychain.loadPairingPayload() {
-            return existing
+            return (existing, nil)
         }
-        let macName = Host.current().localizedName ?? "Mac"
-        let created = try! PairingPayload.generate(macName: macName)
-        try? keychain.savePairingPayload(created)
-        return created
+        let rawName = Host.current().localizedName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let macName = (rawName?.isEmpty == false) ? rawName! : "Mac"
+        do {
+            let created = try PairingPayload.generate(macName: macName)
+            do {
+                try keychain.savePairingPayload(created)
+                return (created, nil)
+            } catch {
+                return (created, "Pairing credentials could not be saved to Keychain: \(error.localizedDescription)")
+            }
+        } catch {
+            return (nil, "Could not initialize AirLatch pairing credentials: \(error.localizedDescription)")
+        }
     }
 }

@@ -87,6 +87,14 @@ final class CountdownHUDPanelController {
         model.onPause30Minutes = onPause30Minutes
 
         let panel = ensurePanel()
+        if let contentView = panel.contentView {
+            contentView.layoutSubtreeIfNeeded()
+            let fitting = contentView.fittingSize
+            let targetSize = NSSize(width: max(410, fitting.width), height: max(58, fitting.height))
+            if abs(panel.frame.width - targetSize.width) > 1 || abs(panel.frame.height - targetSize.height) > 1 {
+                panel.setContentSize(targetSize)
+            }
+        }
         positionTopCenter(panel)
         if !panel.isVisible {
             panel.orderFrontRegardless()
@@ -103,7 +111,10 @@ final class CountdownHUDPanelController {
         }
 
         let hostingView = NSHostingView(rootView: CountdownHUDContentView(model: model))
-        hostingView.frame = NSRect(x: 0, y: 0, width: 410, height: 64)
+        hostingView.layoutSubtreeIfNeeded()
+        let fitting = hostingView.fittingSize
+        let initialSize = NSSize(width: max(410, fitting.width), height: max(58, fitting.height))
+        hostingView.frame = NSRect(origin: .zero, size: initialSize)
 
         let created = NSPanel(
             contentRect: hostingView.frame,
