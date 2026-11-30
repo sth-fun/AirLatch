@@ -3,6 +3,8 @@
 import AppKit
 import CoreGraphics
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 
 // Renders Concept B ("Signal Shackle") AppIcons, BrandMarks, AccentColors,
 // and macOS Menu Bar monochrome templates into Assets.xcassets for macOS and iOS.
@@ -52,11 +54,46 @@ func makeBitmapContext(pixelSize: Int) -> (CGContext, NSBitmapImageRep) {
     return (ctx, rep)
 }
 
-func savePNG(_ rep: NSBitmapImageRep, to url: URL) throws {
+func savePNG(_ rep: NSBitmapImageRep, to url: URL, opaque: Bool = false) throws {
     try FileManager.default.createDirectory(
         at: url.deletingLastPathComponent(),
         withIntermediateDirectories: true
     )
+    if opaque {
+        guard let sourceImage = rep.cgImage else {
+            throw NSError(domain: "IconGen", code: 2, userInfo: [NSLocalizedDescriptionKey: "Missing CGImage"])
+        }
+        let width = rep.pixelsWide
+        let height = rep.pixelsHigh
+        let space = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: space,
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ) else {
+            throw NSError(domain: "IconGen", code: 3, userInfo: [NSLocalizedDescriptionKey: "Failed to create opaque RGB context"])
+        }
+        ctx.draw(sourceImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let opaqueImage = ctx.makeImage(),
+              let destination = CGImageDestinationCreateWithURL(
+                  url as CFURL,
+                  UTType.png.identifier as CFString,
+                  1,
+                  nil
+              )
+        else {
+            throw NSError(domain: "IconGen", code: 4, userInfo: [NSLocalizedDescriptionKey: "Failed to initialize PNG destination"])
+        }
+        CGImageDestinationAddImage(destination, opaqueImage, nil)
+        guard CGImageDestinationFinalize(destination) else {
+            throw NSError(domain: "IconGen", code: 5, userInfo: [NSLocalizedDescriptionKey: "Failed to write opaque PNG"])
+        }
+        return
+    }
     guard let data = rep.representation(using: .png, properties: [:]) else {
         throw NSError(domain: "IconGen", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to encode PNG"])
     }
@@ -460,19 +497,22 @@ do {
         to: macAppIconDir.appendingPathComponent("Contents.json")
     )
 
-    // 4. iOS AppIcon.appiconset (Default, Dark, and Tinted full-bleed 1024px)
+    // 4. iOS AppIcon.appiconset (Default, Dark, and Tinted full-bleed opaque 1024px)
     let iosAppIconDir = iosAssets.appendingPathComponent("AppIcon.appiconset")
     try savePNG(
         renderSignalShackleIcon(pixelSize: 1024, insetRatio: 0.0, cornerRadiusRatio: 0.0, variant: .standard),
-        to: iosAppIconDir.appendingPathComponent("icon_1024.png")
+        to: iosAppIconDir.appendingPathComponent("icon_1024.png"),
+        opaque: true
     )
     try savePNG(
         renderSignalShackleIcon(pixelSize: 1024, insetRatio: 0.0, cornerRadiusRatio: 0.0, variant: .dark),
-        to: iosAppIconDir.appendingPathComponent("icon_1024_dark.png")
+        to: iosAppIconDir.appendingPathComponent("icon_1024_dark.png"),
+        opaque: true
     )
     try savePNG(
         renderSignalShackleIcon(pixelSize: 1024, insetRatio: 0.0, cornerRadiusRatio: 0.0, variant: .tinted),
-        to: iosAppIconDir.appendingPathComponent("icon_1024_tinted.png")
+        to: iosAppIconDir.appendingPathComponent("icon_1024_tinted.png"),
+        opaque: true
     )
     let iosAppIconJSON: [String: Any] = [
         "images": [

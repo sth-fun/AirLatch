@@ -44,7 +44,10 @@ For signed local device runs in Xcode, select your own Apple Developer Team (`DE
 
 ### iOS (`AirLatchiOS` — `app.sthfun.airlatch.ios`)
 - Uses public APIs only (`bluetooth-peripheral` background mode, `LocalAuthentication`, `UserNotifications`, `AVFoundation`).
-- Distributed via Xcode on physical devices or Apple TestFlight / App Store Connect.
+- Targets iPhone (`TARGETED_DEVICE_FAMILY = 1`), includes [Apps/AirLatchiOS/PrivacyInfo.xcprivacy](../Apps/AirLatchiOS/PrivacyInfo.xcprivacy) for `UserDefaults`, sets `ITSAppUsesNonExemptEncryption = false`, and exports alpha-free 1024 px `AppIcon` PNGs for App Store Connect validation.
+- Distributed via Xcode on physical devices or Apple TestFlight / App Store Connect. Automated TestFlight uploads run in [release.yml](../.github/workflows/release.yml) when these repository secrets are configured:
+  - **Manual Distribution Signing + API Upload (recommended)**: `ASC_ISSUER_ID`, `ASC_KEY_ID`, `ASC_PRIVATE_KEY_BASE64`, `IOS_DISTRIBUTION_P12_BASE64`, `IOS_DISTRIBUTION_P12_PASSWORD`, and `IOS_APPSTORE_PROFILE_BASE64`
+  - **Cloud Signing Fallback (optional)**: `ASC_ISSUER_ID`, `ASC_KEY_ID`, `ASC_PRIVATE_KEY_BASE64`, and `APPLE_TEAM_ID` (requires an App Manager / Admin API key)
 
 ---
 
@@ -69,7 +72,7 @@ To build, sign, notarize, staple, and create `.zip` + `.dmg` artifacts locally:
    ```
 4. Update `version` (`"X.Y.Z,N"`) and `sha256` in [packaging/homebrew/airlatch.rb](../packaging/homebrew/airlatch.rb) after publishing assets (`AirLatch-vX.Y.Z-buildN-macos.dmg` and `.zip`).
 
-Automated CI releases trigger on pushing `v*` tags via [release.yml](../.github/workflows/release.yml) and use [release_meta.py](../scripts/release_meta.py) + [extract_changelog.py](../scripts/extract_changelog.py) to stamp `build = git rev-list --count HEAD`, build Release artifacts (Developer ID if GitHub Secrets are configured, ad-hoc fallback otherwise), attach SHA-256 checksums, and publish the release.
+Automated CI releases trigger on pushing `v*` tags (or manually via `workflow_dispatch`) via [release.yml](../.github/workflows/release.yml) and use [release_meta.py](../scripts/release_meta.py) + [extract_changelog.py](../scripts/extract_changelog.py) to stamp `build = git rev-list --count HEAD`, build macOS Release artifacts (Developer ID if GitHub Secrets are configured, ad-hoc fallback otherwise), optionally archive and upload `AirLatchiOS` to TestFlight when App Store Connect secrets are set, attach SHA-256 checksums, and publish the GitHub release.
 
 ---
 

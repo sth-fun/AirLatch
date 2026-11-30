@@ -118,11 +118,13 @@ Expected assets for build `#N`:
 - `AirLatch-vX.Y.Z-buildN-macos.dmg`
 - `AirLatch-vX.Y.Z-buildN-macos.zip`
 
-### 7. Optional: Local Developer ID Notarization, Homebrew Cask & iOS Distribution
+- If iOS TestFlight secrets are configured in GitHub Actions, `release.yml` also archives `AirLatchiOS` and uploads the build to App Store Connect / TestFlight automatically.
+
+### 7. Optional: Local Developer ID Notarization, Homebrew Cask & TestFlight
 
 - For locally notarized Developer ID `.dmg`/`.zip` packaging (instead of ad-hoc CI builds without signing secrets), run `./scripts/release-macos.sh --version X.Y.Z --team-id YOUR_TEAM_ID --notary-profile AirLatchNotary` and update `sha256` + upload to the release.
 - Update [packaging/homebrew/airlatch.rb](../../../packaging/homebrew/airlatch.rb) with the published `.dmg` SHA-256 when distributing via Homebrew.
-- Distribute `AirLatchiOS` separately via Xcode Archive / TestFlight / App Store Connect (`App Store` iOS apps cannot be side-loaded as standalone `.dmg` downloads).
+- For TestFlight-only verification without cutting a GitHub Release tag, run the `Release` workflow manually via `workflow_dispatch` with an empty `tag` and `upload_ios_testflight=true`. Promote verified TestFlight builds directly to App Store review in App Store Connect without re-uploading.
 
 ---
 
