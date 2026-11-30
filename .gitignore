@@ -25,6 +25,9 @@ build/
 
 # Local design docs, secrets & distribution artifacts
 DESIGN.md
+__pycache__/
+*.py[cod]
+dist/
 *.p12
 *.mobileprovision
 *.provisionprofile

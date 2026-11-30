@@ -288,14 +288,22 @@ public final class MacSystemBridge: NSObject, CLLocationManagerDelegate {
 
     // MARK: - Permissions, Notifications & Launch at Login
 
+    private nonisolated static func fetchNotificationAuthorizationStatus() async -> UNAuthorizationStatus {
+        await withCheckedContinuation { continuation in
+            UNUserNotificationCenter.current().getNotificationSettings { settings in
+                continuation.resume(returning: settings.authorizationStatus)
+            }
+        }
+    }
+
     public func fetchPermissionDiagnostics(
         bluetoothStatus: SystemPermissionStatus
     ) async -> PermissionDiagnostics {
         let accessibility = AXIsProcessTrusted()
         let location = mapLocationAuthorization(locationManager.authorizationStatus)
-        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        let authorizationStatus = await Self.fetchNotificationAuthorizationStatus()
         let notifications: SystemPermissionStatus
-        switch settings.authorizationStatus {
+        switch authorizationStatus {
         case .authorized, .provisional, .ephemeral:
             notifications = .authorized
         case .denied:
