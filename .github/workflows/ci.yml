@@ -1,0 +1,42 @@
+name: AirLatch CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  build-and-test:
+    name: Build & Test (Core + macOS + iOS)
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Inspect Swift and Xcode toolchain
+        run: |
+          swift --version
+          xcodebuild -version
+
+      - name: Run AirLatchCore Swift tests
+        run: cd Packages/AirLatchCore && swift test
+
+      - name: Build AirLatchMac
+        run: >-
+          xcodebuild
+          -project AirLatch.xcodeproj
+          -scheme AirLatchMac
+          -destination "platform=macOS"
+          CODE_SIGNING_ALLOWED=NO
+          build
+
+      - name: Build AirLatchiOS (Simulator)
+        run: >-
+          xcodebuild
+          -project AirLatch.xcodeproj
+          -scheme AirLatchiOS
+          -destination "generic/platform=iOS Simulator"
+          CODE_SIGNING_ALLOWED=NO
+          build

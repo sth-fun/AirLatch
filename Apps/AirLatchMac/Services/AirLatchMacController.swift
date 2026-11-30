@@ -1,0 +1,873 @@
+import AirLatchProtocol
+import AirLatchProximity
+import Foundation
+import Observation
+
+/// Sections available in the macOS settings window sidebar.
+public enum MacSettingsTab: String, CaseIterable, Hashable, Identifiable, Sendable {
+    case general
+    case devices
+    case thresholds
+    case security
+
+    public var id: Self { self }
+
+    public var title: String {
+        switch self {
+        case .general:
+            return "General"
+        case .devices:
+            return "Devices"
+        case .thresholds:
+            return "Auto-Lock"
+        case .security:
+            return "Security"
+        }
+    }
+
+    public var systemImage: String {
+        switch self {
+        case .general:
+            return "gearshape"
+        case .devices:
+            return "iphone"
+        case .thresholds:
+            return "dot.radiowaves.left.and.right"
+        case .security:
+            return "lock.shield"
+        }
+    }
+}
+
+/// Target reference point when sampling live BLE signal for distance calibration.
+public enum DistanceCalibrationPoint: Equatable, Sendable {
+    case oneMeter
+    case threeMeters
+
+    public var distanceMeters: Double {
+        switch self {
+        case .oneMeter: return 1.0
+        case .threeMeters: return 3.0
+        }
+    }
+}
+
+/// Progress and feedback state for multi-sample distance calibration in Settings.
+public enum DistanceCalibrationStatus: Equatable, Sendable {
+    case idle
+    case sampling(point: DistanceCalibrationPoint, collectedCount: Int, targetCount: Int)
+    case completed(String)
+    case failed(String)
+}
+
+/// Timestamped smoothed RSSI sample used by the 60-second sparkline view.
+public struct RSSISamplePoint: Identifiable, Equatable, Sendable {
+    public let id: Date
+    public let timestamp: Date
+    public let rssi: Double
+
+    public init(timestamp: Date, rssi: Double) {
+        self.id = timestamp
+        self.timestamp = timestamp
+        self.rssi = rssi
+    }
+}
+
+/// Central `@MainActor` coordinator binding `ProximityStateMachine`, CoreBluetooth,
+/// Keychain storage, macOS system bridges, and SwiftUI/AppKit surfaces.
+@MainActor
+@Observable
+public final class AirLatchMacController {
+    private static let configDefaultsKey = "app.sthfun.airlatch.mac.proximityConfig"
+    private static let distanceModelV2MigratedKey = "app.sthfun.airlatch.mac.didMigrateDistanceModelV2"
+    private static let calibrationTargetSamples = 6
+    private static let historyWindowSeconds: TimeInterval = 60
+
+    public let keychainStore: MacKeychainStore
+    public let systemBridge: MacSystemBridge
+    public let bluetooth: MacBluetoothCentral
+
+    public private(set) var stateMachine: ProximityStateMachine
+    public private(set) var pairingPayload: PairingPayload
+    public private(set) var rssiHistory: [RSSISamplePoint] = []
+    public private(set) var permissions = PermissionDiagnostics()
+    public private(set) var isLaunchAtLoginEnabled = false
+    public private(set) var hasStoredMacPassword = false
+    public private(set) var keychainBackend: KeychainBackend
+    public private(set) var currentWiFiSSID: String?
+    public private(set) var lastErrorBanner: String?
+    public private(set) var calibrationStatus: DistanceCalibrationStatus = .idle
+    public private(set) var sampledOneMeterRSSI: Double?
+    public private(set) var sampledThreeMeterRSSI: Double?
+    public private(set) var latestPrimaryRawRSSI: Double?
+    public var selectedSettingsTab: MacSettingsTab = .general
+
+    private let hudController = CountdownHUDPanelController()
+    private var heartbeatTask: Task<Void, Never>?
+    private var calibrationTask: Task<Void, Never>?
+    private var calibrationSampleBuffer: [Double] = []
+    private var activeCalibrationPoint: DistanceCalibrationPoint?
+    private var lastObservedMediaCallState = false
+    private var lastObservedWiFiSSID: String?
+    private var lastStatusSyncAt: Date = .distantPast
+
+    public init() {
+        let keychain = MacKeychainStore()
+        let bridge = MacSystemBridge()
+        let bt = MacBluetoothCentral()
+
+        var loadedConfig = Self.loadPersistedConfig() ?? ProximityConfig()
+        if !UserDefaults.standard.bool(forKey: Self.distanceModelV2MigratedKey) {
+            if abs(loadedConfig.referenceRSSIAtOneMeter - (-60.0)) < 0.01
+                && abs(loadedConfig.pathLossExponent - 3.0) < 0.01 {
+                loadedConfig.applyCalibratedEstimator(ProximityDistanceEstimator())
+                Self.persistConfig(loadedConfig)
+            }
+            UserDefaults.standard.set(true, forKey: Self.distanceModelV2MigratedKey)
+        }
+        let loadedPairing = Self.loadOrCreatePairingPayload(using: keychain)
+
+        self.keychainStore = keychain
+        self.systemBridge = bridge
+        self.bluetooth = bt
+        self.stateMachine = ProximityStateMachine(
+            config: loadedConfig,
+            initialScreenLocked: bridge.isScreenCurrentlyLocked
+        )
+        self.pairingPayload = loadedPairing
+        self.keychainBackend = keychain.activeBackend
+        self.hasStoredMacPassword = keychain.hasUnlockPassword()
+        self.isLaunchAtLoginEnabled = bridge.isLaunchAtLoginEnabled
+        self.currentWiFiSSID = bridge.currentWiFiSSID()
+        self.lastObservedWiFiSSID = self.currentWiFiSSID
+
+        wireCallbacks()
+        syncBluetoothConfiguration()
+        if let initialSSID = currentWiFiSSID {
+            let effects = stateMachine.handle(.wifiChanged(ssid: initialSSID, at: Date()))
+            execute(effects)
+        }
+        startHeartbeat()
+
+        Task {
+            await refreshDiagnostics()
+        }
+    }
+
+    // MARK: - Derived Properties for UI
+
+    public var config: ProximityConfig {
+        stateMachine.config
+    }
+
+    public var state: ProximityState {
+        stateMachine.state
+    }
+
+    public var deviceSnapshots: [DeviceProximitySnapshot] {
+        config.trackedDevices.compactMap { stateMachine.deviceSnapshots[$0.id] }
+    }
+
+    public var primaryIPhone: TrackedDeviceConfig? {
+        config.trackedDevices.first { $0.role == .primaryIPhone }
+    }
+
+    public var hasPairedIPhone: Bool {
+        primaryIPhone != nil
+    }
+
+    public var auxiliaryDevices: [TrackedDeviceConfig] {
+        config.trackedDevices.filter { $0.role == .passiveAuxiliary }
+    }
+
+    public var representativeSmoothedRSSI: Double? {
+        if let primary = deviceSnapshots.first(where: { $0.role == .primaryIPhone && $0.isEnabled }),
+           let rssi = primary.smoothedRSSI {
+            return rssi
+        }
+        return deviceSnapshots.filter(\.isEnabled).compactMap(\.smoothedRSSI).max()
+    }
+
+    public var representativeEstimatedDistanceMeters: Double? {
+        config.distanceEstimator.estimatedMeters(forOptionalRSSI: representativeSmoothedRSSI)
+    }
+
+    public var currentZone: ProximityZone {
+        ProximityZone.classify(
+            rssi: representativeSmoothedRSSI,
+            lockThreshold: config.lockThresholdRSSI,
+            unlockThreshold: config.unlockThresholdRSSI
+        )
+    }
+
+    public var pairingURLString: String {
+        (try? pairingPayload.toPairingURL().absoluteString) ?? ""
+    }
+
+    public var menuBarIconName: String {
+        switch stateMachine.state {
+        case .disabled:
+            return "MenuBarOff"
+        case .paused:
+            return "MenuBarPaused"
+        case .awayPending:
+            return "MenuBarCountdown"
+        case .awayLocked, .manualLockedWaitDeparture, .awaitingIPhoneConfirm:
+            return "MenuBarLocked"
+        case .trustedNetwork, .present:
+            return isCompanionAuthenticated ? "MenuBarConnected" : "MenuBarOff"
+        }
+    }
+
+    public var menuBarSymbolName: String {
+        switch stateMachine.state {
+        case .disabled:
+            return "lock.slash"
+        case .paused:
+            return "pause.circle"
+        case .trustedNetwork:
+            return "wifi"
+        case .awayPending:
+            return "timer"
+        case .awayLocked, .manualLockedWaitDeparture, .awaitingIPhoneConfirm:
+            return "lock.fill"
+        case .present:
+            return isCompanionAuthenticated ? "lock.open.fill" : "lock.open"
+        }
+    }
+
+    public var isCompanionAuthenticated: Bool {
+        if case .authenticated = bluetooth.connectionState {
+            return true
+        }
+        return false
+    }
+
+    // MARK: - User Actions & Configuration Mutations
+
+    public func updateConfig(_ mutate: (inout ProximityConfig) -> Void) {
+        var updated = stateMachine.config
+        mutate(&updated)
+        updated.normalize()
+        Self.persistConfig(updated)
+        let effects = stateMachine.handle(.updateConfig(updated, at: Date()))
+        execute(effects)
+        syncBluetoothConfiguration()
+    }
+
+    public func setMonitoringEnabled(_ enabled: Bool) {
+        updateConfig { $0.isEnabled = enabled }
+        if enabled, case .paused = state {
+            resumeMonitoring()
+        }
+    }
+
+    public func setUnlockMode(_ mode: UnlockMode) {
+        updateConfig { $0.unlockMode = mode }
+    }
+
+    public func lockNow() {
+        if config.pauseMediaOnLock {
+            systemBridge.pauseMediaIfPlaying()
+        }
+        if config.muteAudioOnLock {
+            systemBridge.muteSystemAudio()
+        }
+        systemBridge.lockScreenImmediate()
+    }
+
+    public func pause(minutes: Int?) {
+        let duration = minutes.map { TimeInterval($0 * 60) }
+        let effects = stateMachine.handle(.pause(durationSeconds: duration, at: Date()))
+        execute(effects)
+    }
+
+    public func resumeMonitoring() {
+        let effects = stateMachine.handle(.resume(at: Date()))
+        execute(effects)
+    }
+
+    public func cancelPendingLock() {
+        let effects = stateMachine.handle(.cancelPendingLock(at: Date()))
+        execute(effects)
+    }
+
+    public func calibrateLockThresholdToCurrent() {
+        guard let currentMeters = representativeEstimatedDistanceMeters else { return }
+        setAwayLockDistanceMeters(currentMeters)
+    }
+
+    public func calibrateUnlockThresholdToCurrent() {
+        guard let currentRSSI = representativeSmoothedRSSI else { return }
+        updateConfig { cfg in
+            cfg.unlockThresholdRSSI = currentRSSI
+        }
+    }
+
+    public func setAwayLockDistanceMeters(_ meters: Double) {
+        updateConfig { cfg in
+            cfg.setAwayLockDistanceMeters(meters)
+        }
+    }
+
+    public func setLockDistanceMeters(_ meters: Double) {
+        updateConfig { cfg in
+            cfg.setLockDistanceMeters(meters)
+        }
+    }
+
+    public func setUnlockDistanceMeters(_ meters: Double) {
+        updateConfig { cfg in
+            cfg.setUnlockDistanceMeters(meters)
+        }
+    }
+
+    public func calibrateOneMeterReferenceToCurrent() {
+        guard let currentRSSI = representativeSmoothedRSSI else { return }
+        updateConfig { cfg in
+            let updatedEstimator = ProximityDistanceEstimator(
+                referenceRSSIAtOneMeter: currentRSSI.rounded(),
+                pathLossExponent: cfg.pathLossExponent
+            )
+            cfg.applyCalibratedEstimator(updatedEstimator)
+        }
+    }
+
+    /// Collects live BLE RSSI samples over ~3-4s and applies single- or two-point distance calibration.
+    public func startCalibration(for point: DistanceCalibrationPoint) {
+        calibrationTask?.cancel()
+        activeCalibrationPoint = nil
+        calibrationSampleBuffer.removeAll()
+
+        guard isCompanionAuthenticated, representativeSmoothedRSSI != nil else {
+            calibrationStatus = .failed("Connect your iPhone first.")
+            return
+        }
+
+        let targetCount = Self.calibrationTargetSamples
+        activeCalibrationPoint = point
+        calibrationStatus = .sampling(point: point, collectedCount: 0, targetCount: targetCount)
+
+        calibrationTask = Task { [weak self] in
+            guard let self else { return }
+            let maxAttempts = 18 // Up to 4.5 s while yielding early once 6 samples arrive.
+            for _ in 0..<maxAttempts {
+                try? await Task.sleep(for: .milliseconds(250))
+                if Task.isCancelled { return }
+                if self.calibrationSampleBuffer.count >= targetCount {
+                    break
+                }
+            }
+            if Task.isCancelled { return }
+            self.finishCalibration(for: point)
+        }
+    }
+
+    /// Resets distance calibration, lock thresholds, and safeguards back to default iPhone LOS values.
+    public func resetDistanceCalibration() {
+        resetCalibrationState()
+        updateConfig { cfg in
+            cfg.referenceRSSIAtOneMeter = ProximityDistanceEstimator.defaultReferenceRSSIAtOneMeter
+            cfg.pathLossExponent = ProximityDistanceEstimator.defaultPathLossExponent
+            cfg.setAwayLockDistanceMeters(3.5)
+            cfg.filterPreset = .balanced
+            cfg.gracePeriodSeconds = 3
+            cfg.signalLostTimeoutSeconds = 8
+            cfg.inputActivityCooldownSeconds = 5
+            cfg.wakeGracePeriodSeconds = 4
+        }
+    }
+
+    private func finishCalibration(for point: DistanceCalibrationPoint) {
+        let samples = calibrationSampleBuffer
+        activeCalibrationPoint = nil
+        calibrationTask = nil
+        calibrationSampleBuffer.removeAll()
+
+        guard let median = ProximityDistanceEstimator.medianRSSI(of: samples) ?? representativeSmoothedRSSI else {
+            calibrationStatus = .failed("No stable BLE signal received during sampling.")
+            return
+        }
+
+        switch point {
+        case .oneMeter:
+            sampledOneMeterRSSI = median
+            if let threeMetersRSSI = sampledThreeMeterRSSI,
+               let twoPoint = ProximityDistanceEstimator.calibrated(
+                   nearMeters: 1.0,
+                   nearRSSI: median,
+                   farMeters: 3.0,
+                   farRSSI: threeMetersRSSI
+               ) {
+                updateConfig { $0.applyCalibratedEstimator(twoPoint) }
+                calibrationStatus = .completed(formatTwoPointMessage(twoPoint))
+            } else {
+                let singlePoint = ProximityDistanceEstimator(
+                    referenceRSSIAtOneMeter: median.rounded(),
+                    pathLossExponent: config.pathLossExponent
+                )
+                updateConfig { $0.applyCalibratedEstimator(singlePoint) }
+                calibrationStatus = .completed(
+                    "1 m reference saved (\(Int(median.rounded())) dBm). Optionally sample 3 m to tune room slope."
+                )
+            }
+
+        case .threeMeters:
+            sampledThreeMeterRSSI = median
+            let anchorOneM = sampledOneMeterRSSI ?? config.referenceRSSIAtOneMeter
+            guard let solved = ProximityDistanceEstimator.calibrated(
+                nearMeters: 1.0,
+                nearRSSI: anchorOneM,
+                farMeters: 3.0,
+                farRSSI: median
+            ) else {
+                calibrationStatus = .failed(
+                    "3 m signal (\(Int(median.rounded())) dBm) must be weaker than 1 m (\(Int(anchorOneM.rounded())) dBm). Sample 1 m first."
+                )
+                return
+            }
+            updateConfig { $0.applyCalibratedEstimator(solved) }
+            calibrationStatus = .completed(formatTwoPointMessage(solved))
+        }
+    }
+
+    private func formatTwoPointMessage(_ estimator: ProximityDistanceEstimator) -> String {
+        let refText = Int(estimator.referenceRSSIAtOneMeter.rounded())
+        let slopeText = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), estimator.pathLossExponent)
+        return "Calibrated 1 m & 3 m (Ref \(refText) dBm, n = \(slopeText))"
+    }
+
+    private func resetCalibrationState() {
+        calibrationTask?.cancel()
+        calibrationTask = nil
+        activeCalibrationPoint = nil
+        calibrationSampleBuffer.removeAll()
+        sampledOneMeterRSSI = nil
+        sampledThreeMeterRSSI = nil
+        calibrationStatus = .idle
+    }
+
+    public func dismissErrorBanner() {
+        lastErrorBanner = nil
+    }
+
+    /// Disconnects and forgets the paired iPhone, rotating credentials so the old phone cannot reconnect.
+    public func unpairIPhone() {
+        hudController.hide()
+        resetCalibrationState()
+        latestPrimaryRawRSSI = nil
+        do {
+            let macName = Host.current().localizedName ?? "Mac"
+            let fresh = try PairingPayload.generate(macName: macName)
+            try keychainStore.savePairingPayload(fresh)
+            pairingPayload = fresh
+            keychainBackend = keychainStore.activeBackend
+            rssiHistory.removeAll()
+            lastErrorBanner = nil
+            bluetooth.clearAuthError()
+            updateConfig { cfg in
+                cfg.trackedDevices.removeAll { $0.role == .primaryIPhone }
+            }
+        } catch {
+            lastErrorBanner = error.localizedDescription
+        }
+    }
+
+    public func regeneratePairingSecret() {
+        do {
+            let macName = Host.current().localizedName ?? "Mac"
+            let fresh = try PairingPayload.generate(
+                macDeviceID: pairingPayload.macDeviceID,
+                macName: macName
+            )
+            try keychainStore.savePairingPayload(fresh)
+            pairingPayload = fresh
+            keychainBackend = keychainStore.activeBackend
+            syncBluetoothConfiguration()
+            lastErrorBanner = nil
+        } catch {
+            lastErrorBanner = error.localizedDescription
+        }
+    }
+
+    public func setNearbyScanEnabled(_ enabled: Bool) {
+        bluetooth.setNearbyScanEnabled(enabled)
+    }
+
+    public func addPassiveDevice(_ device: NearbyBLEDevice) {
+        updateConfig { cfg in
+            guard !cfg.trackedDevices.contains(where: { $0.id == device.id }) else { return }
+            cfg.trackedDevices.append(
+                TrackedDeviceConfig(
+                    id: device.id,
+                    name: device.name,
+                    role: .passiveAuxiliary,
+                    isRequired: false,
+                    isEnabled: true
+                )
+            )
+        }
+    }
+
+    public func removeTrackedDevice(id: UUID) {
+        updateConfig { cfg in
+            cfg.trackedDevices.removeAll { $0.id == id }
+        }
+    }
+
+    public func toggleTrackedDeviceEnabled(id: UUID) {
+        updateConfig { cfg in
+            guard let index = cfg.trackedDevices.firstIndex(where: { $0.id == id }) else { return }
+            cfg.trackedDevices[index].isEnabled.toggle()
+        }
+    }
+
+    public func toggleTrackedDeviceRequired(id: UUID) {
+        updateConfig { cfg in
+            guard let index = cfg.trackedDevices.firstIndex(where: { $0.id == id }) else { return }
+            cfg.trackedDevices[index].isRequired.toggle()
+        }
+    }
+
+    public func addTrustedWiFi(_ ssid: String) {
+        let trimmed = ssid.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        updateConfig { cfg in
+            cfg.trustedWiFiSSIDs.insert(trimmed)
+        }
+    }
+
+    public func removeTrustedWiFi(_ ssid: String) {
+        updateConfig { cfg in
+            cfg.trustedWiFiSSIDs.remove(ssid)
+        }
+    }
+
+    public func addCurrentWiFiToTrusted() {
+        let ssid = systemBridge.currentWiFiSSID()
+        currentWiFiSSID = ssid
+        if let ssid {
+            addTrustedWiFi(ssid)
+        }
+    }
+
+    public func verifyAndSaveMacPassword(_ password: String) async throws {
+        try await keychainStore.verifyAndSaveUnlockPassword(password)
+        keychainBackend = keychainStore.activeBackend
+        hasStoredMacPassword = true
+        lastErrorBanner = nil
+    }
+
+    public func clearMacPassword() {
+        do {
+            try keychainStore.clearUnlockPassword()
+            hasStoredMacPassword = false
+            lastErrorBanner = nil
+        } catch {
+            lastErrorBanner = error.localizedDescription
+        }
+    }
+
+    public func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            try systemBridge.setLaunchAtLogin(enabled)
+            isLaunchAtLoginEnabled = systemBridge.isLaunchAtLoginEnabled
+            lastErrorBanner = nil
+        } catch {
+            lastErrorBanner = error.localizedDescription
+            isLaunchAtLoginEnabled = systemBridge.isLaunchAtLoginEnabled
+        }
+    }
+
+    public func refreshDiagnostics() async {
+        bluetooth.refreshPermissionStatus()
+        permissions = await systemBridge.fetchPermissionDiagnostics(
+            bluetoothStatus: bluetooth.bluetoothPermission
+        )
+        isLaunchAtLoginEnabled = systemBridge.isLaunchAtLoginEnabled
+        keychainBackend = keychainStore.probeBackend()
+        hasStoredMacPassword = keychainStore.hasUnlockPassword()
+        currentWiFiSSID = systemBridge.currentWiFiSSID()
+    }
+
+    public func shutdown() {
+        heartbeatTask?.cancel()
+        heartbeatTask = nil
+        calibrationTask?.cancel()
+        calibrationTask = nil
+        activeCalibrationPoint = nil
+        hudController.hide()
+        bluetooth.setNearbyScanEnabled(false)
+        systemBridge.stopObservingSystemEvents()
+    }
+
+    // MARK: - Internal Wiring & Heartbeat
+
+    private func wireCallbacks() {
+        bluetooth.onCompanionAuthenticated = { [weak self] peripheralID, name in
+            guard let self else { return }
+            self.registerOrUpdatePrimaryIPhone(id: peripheralID, name: name)
+            self.pushStatusPayload(event: .none, at: Date())
+        }
+
+        bluetooth.onRSSISample = { [weak self] deviceID, rssi, timestamp in
+            guard let self else { return }
+            if deviceID == self.primaryIPhone?.id,
+               rssi.isFinite,
+               rssi >= KalmanRSSIFilter.minimumValidRSSI,
+               rssi <= KalmanRSSIFilter.maximumValidRSSI {
+                self.latestPrimaryRawRSSI = rssi
+                if let activePoint = self.activeCalibrationPoint {
+                    self.calibrationSampleBuffer.append(rssi)
+                    self.calibrationStatus = .sampling(
+                        point: activePoint,
+                        collectedCount: min(self.calibrationSampleBuffer.count, Self.calibrationTargetSamples),
+                        targetCount: Self.calibrationTargetSamples
+                    )
+                }
+            }
+            let effects = self.stateMachine.handle(.rssiSample(deviceID: deviceID, rssi: rssi, at: timestamp))
+            self.recordHistorySample(at: timestamp)
+            self.execute(effects)
+        }
+
+        bluetooth.onDeviceDisconnected = { [weak self] deviceID, timestamp in
+            guard let self else { return }
+            if deviceID == self.primaryIPhone?.id {
+                self.latestPrimaryRawRSSI = nil
+            }
+            let effects = self.stateMachine.handle(.deviceDisconnected(deviceID: deviceID, at: timestamp))
+            self.execute(effects)
+        }
+
+        bluetooth.onCommandReceived = { [weak self] command, timestamp in
+            guard let self else { return }
+            if command.kind == .unlock,
+               self.systemBridge.isScreenCurrentlyLocked,
+               !self.stateMachine.isScreenLocked {
+                let lockEffects = self.stateMachine.handle(.systemScreenLocked(at: timestamp))
+                self.execute(lockEffects)
+            }
+            let effects = self.stateMachine.handle(.remoteCommand(command, at: timestamp))
+            self.execute(effects)
+        }
+
+        systemBridge.startObservingSystemEvents(
+            onScreenLocked: { [weak self] in
+                guard let self else { return }
+                let effects = self.stateMachine.handle(.systemScreenLocked(at: Date()))
+                self.execute(effects)
+            },
+            onScreenUnlocked: { [weak self] in
+                guard let self else { return }
+                let effects = self.stateMachine.handle(.systemScreenUnlocked(at: Date()))
+                self.execute(effects)
+            },
+            onWillSleep: { [weak self] in
+                guard let self else { return }
+                let effects = self.stateMachine.handle(.systemWillSleep(at: Date()))
+                self.execute(effects)
+            },
+            onDidWake: { [weak self] in
+                guard let self else { return }
+                let effects = self.stateMachine.handle(.systemDidWake(at: Date()))
+                self.execute(effects)
+            }
+        )
+    }
+
+    private func startHeartbeat() {
+        heartbeatTask?.cancel()
+        heartbeatTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, let self else { return }
+                await self.performHeartbeatTick()
+            }
+        }
+    }
+
+    private func performHeartbeatTick() async {
+        let now = Date()
+
+        let idleSeconds = systemBridge.secondsSinceLastUserInput()
+        if idleSeconds < config.inputActivityCooldownSeconds {
+            let inputEffects = stateMachine.handle(
+                .userInputActivity(secondsSinceLastInput: idleSeconds, at: now)
+            )
+            execute(inputEffects)
+        }
+
+        let mediaActive = systemBridge.isMediaCallActive()
+        if mediaActive != lastObservedMediaCallState {
+            lastObservedMediaCallState = mediaActive
+            let callEffects = stateMachine.handle(
+                .mediaCallActivityChanged(isActive: mediaActive, at: now)
+            )
+            execute(callEffects)
+        }
+
+        let ssid = systemBridge.currentWiFiSSID()
+        currentWiFiSSID = ssid
+        if ssid != lastObservedWiFiSSID {
+            lastObservedWiFiSSID = ssid
+            let wifiEffects = stateMachine.handle(.wifiChanged(ssid: ssid, at: now))
+            execute(wifiEffects)
+        }
+
+        let tickEffects = stateMachine.handle(.tick(at: now))
+        execute(tickEffects)
+
+        if isCompanionAuthenticated && now.timeIntervalSince(lastStatusSyncAt) >= 1.5 {
+            pushStatusPayload(event: .none, at: now)
+        }
+    }
+
+    private func registerOrUpdatePrimaryIPhone(id: UUID, name: String) {
+        updateConfig { cfg in
+            if let existingIndex = cfg.trackedDevices.firstIndex(where: { $0.role == .primaryIPhone }) {
+                let existing = cfg.trackedDevices[existingIndex]
+                if existing.id != id || existing.name != name {
+                    cfg.trackedDevices[existingIndex] = TrackedDeviceConfig(
+                        id: id,
+                        name: name,
+                        role: .primaryIPhone,
+                        isRequired: existing.isRequired,
+                        isEnabled: existing.isEnabled
+                    )
+                }
+            } else {
+                cfg.trackedDevices.insert(
+                    TrackedDeviceConfig(
+                        id: id,
+                        name: name,
+                        role: .primaryIPhone,
+                        isRequired: true,
+                        isEnabled: true
+                    ),
+                    at: 0
+                )
+            }
+        }
+    }
+
+    private func syncBluetoothConfiguration() {
+        let passiveIDs = Set(
+            config.trackedDevices
+                .filter { $0.role == .passiveAuxiliary && $0.isEnabled }
+                .map(\.id)
+        )
+        bluetooth.updateConfiguration(
+            pairingPayload: pairingPayload,
+            isMonitoringActive: config.isEnabled,
+            passiveDeviceIDs: passiveIDs
+        )
+    }
+
+    private func recordHistorySample(at timestamp: Date) {
+        guard let rssi = representativeSmoothedRSSI else { return }
+        rssiHistory.append(RSSISamplePoint(timestamp: timestamp, rssi: rssi))
+        let cutoff = timestamp.addingTimeInterval(-Self.historyWindowSeconds)
+        rssiHistory.removeAll { $0.timestamp < cutoff }
+    }
+
+    private func execute(_ effects: [ProximityEffect]) {
+        let now = Date()
+        for effect in effects {
+            switch effect {
+            case .showCountdownHUD(let remainingSeconds):
+                hudController.show(
+                    remainingSeconds: remainingSeconds,
+                    onCancel: { [weak self] in self?.cancelPendingLock() },
+                    onPause30Minutes: { [weak self] in self?.pause(minutes: 30) }
+                )
+
+            case .hideCountdownHUD:
+                hudController.hide()
+
+            case .lockScreen(let pauseMedia, let muteAudio, let notifyIPhone):
+                if pauseMedia {
+                    systemBridge.pauseMediaIfPlaying()
+                }
+                if muteAudio {
+                    systemBridge.muteSystemAudio()
+                }
+                if notifyIPhone {
+                    pushStatusPayload(event: .autoLocked, at: now)
+                }
+                systemBridge.lockScreenImmediate()
+
+            case .unlockScreen:
+                guard let password = try? keychainStore.loadUnlockPassword(), !password.isEmpty else {
+                    lastErrorBanner = "Mac login password is not saved in Keychain."
+                    continue
+                }
+                Task { [weak self] in
+                    guard let self else { return }
+                    let started = await self.systemBridge.performAutoUnlock(password: password)
+                    if !started {
+                        self.lastErrorBanner = "Accessibility permission is required for automatic unlock."
+                    }
+                }
+
+            case .sendUnlockRequest(let challengeID, let expiresAt):
+                let command = AirLatchCommand.unlockRequest(
+                    challengeID: challengeID,
+                    macName: pairingPayload.macName,
+                    expiresAt: expiresAt,
+                    sentAt: now
+                )
+                bluetooth.sendCommand(command)
+
+            case .cancelUnlockRequest(let challengeID):
+                bluetooth.sendCommand(.denyUnlock(challengeID: challengeID, sentAt: now))
+
+            case .notifyUnlockPasswordLikelyChanged(let failures):
+                lastErrorBanner = "Auto-unlock failed \(failures) times and switched to Lock Only."
+                systemBridge.sendLocalNotification(
+                    title: "AirLatch Auto-Unlock Paused",
+                    body: "Unlock failed \(failures) times. Switched to Lock Only mode—please update your Mac password in Settings."
+                )
+
+            case .syncMacStatus(let event):
+                pushStatusPayload(event: event, at: now)
+            }
+        }
+    }
+
+    private func pushStatusPayload(event: MacStatusEvent, at now: Date) {
+        let payload = stateMachine.makeStatusPayload(
+            macDeviceID: pairingPayload.macDeviceID,
+            macName: pairingPayload.macName,
+            event: event,
+            at: now
+        )
+        lastStatusSyncAt = now
+        bluetooth.sendStatus(payload)
+    }
+
+    // MARK: - Persistence Helpers
+
+    private static func loadPersistedConfig() -> ProximityConfig? {
+        guard let data = UserDefaults.standard.data(forKey: configDefaultsKey) else {
+            return nil
+        }
+        return try? JSONDecoder().decode(ProximityConfig.self, from: data).normalized()
+    }
+
+    private static func persistConfig(_ config: ProximityConfig) {
+        if let data = try? JSONEncoder().encode(config) {
+            UserDefaults.standard.set(data, forKey: configDefaultsKey)
+        }
+    }
+
+    private static func loadOrCreatePairingPayload(using keychain: MacKeychainStore) -> PairingPayload {
+        if let existing = try? keychain.loadPairingPayload() {
+            return existing
+        }
+        let macName = Host.current().localizedName ?? "Mac"
+        let created = try! PairingPayload.generate(macName: macName)
+        try? keychain.savePairingPayload(created)
+        return created
+    }
+}
