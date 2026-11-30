@@ -18,10 +18,16 @@
 		500000000000000000000005 /* MacSystemBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000005 /* MacSystemBridge.swift */; };
 		500000000000000000000006 /* MacBluetoothCentral.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000006 /* MacBluetoothCentral.swift */; };
 		500000000000000000000007 /* AirLatchMacController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000007 /* AirLatchMacController.swift */; };
-		500000000000000000000008 /* RSSISparklineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000008 /* RSSISparklineView.swift */; };
 		500000000000000000000009 /* CountdownHUDPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000009 /* CountdownHUDPanel.swift */; };
 		500000000000000000000010 /* MenuBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000010 /* MenuBarView.swift */; };
-		500000000000000000000011 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000011 /* SettingsView.swift */; };
+		500000000000000000000041 /* MacDesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000041 /* MacDesignSystem.swift */; };
+		500000000000000000000042 /* ProximityDistanceBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000042 /* ProximityDistanceBarView.swift */; };
+		500000000000000000000043 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000043 /* SettingsView.swift */; };
+		500000000000000000000044 /* GeneralSettingsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000044 /* GeneralSettingsTab.swift */; };
+		500000000000000000000045 /* DevicesSettingsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000045 /* DevicesSettingsTab.swift */; };
+		500000000000000000000046 /* AutoLockSettingsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000046 /* AutoLockSettingsTab.swift */; };
+		500000000000000000000047 /* SecuritySettingsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000047 /* SecuritySettingsTab.swift */; };
+		500000000000000000000048 /* AboutSettingsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000048 /* AboutSettingsTab.swift */; };
 		500000000000000000000012 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000012 /* Assets.xcassets */; };
 		500000000000000000000023 /* AirLatchiOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000023 /* AirLatchiOSApp.swift */; };
 		500000000000000000000024 /* iOSKeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000024 /* iOSKeychainStore.swift */; };
@@ -31,6 +37,7 @@
 		500000000000000000000028 /* CompanionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000028 /* CompanionController.swift */; };
 		500000000000000000000029 /* QRScannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000029 /* QRScannerView.swift */; };
 		500000000000000000000030 /* CompanionHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000030 /* CompanionHomeView.swift */; };
+		500000000000000000000049 /* IOSDesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000049 /* IOSDesignSystem.swift */; };
 		500000000000000000000031 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000031 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -44,10 +51,16 @@
 		400000000000000000000005 /* MacSystemBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacSystemBridge.swift; sourceTree = "<group>"; };
 		400000000000000000000006 /* MacBluetoothCentral.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacBluetoothCentral.swift; sourceTree = "<group>"; };
 		400000000000000000000007 /* AirLatchMacController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirLatchMacController.swift; sourceTree = "<group>"; };
-		400000000000000000000008 /* RSSISparklineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RSSISparklineView.swift; sourceTree = "<group>"; };
 		400000000000000000000009 /* CountdownHUDPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountdownHUDPanel.swift; sourceTree = "<group>"; };
 		400000000000000000000010 /* MenuBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarView.swift; sourceTree = "<group>"; };
-		400000000000000000000011 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		400000000000000000000041 /* MacDesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacDesignSystem.swift; sourceTree = "<group>"; };
+		400000000000000000000042 /* ProximityDistanceBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProximityDistanceBarView.swift; sourceTree = "<group>"; };
+		400000000000000000000043 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		400000000000000000000044 /* GeneralSettingsTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneralSettingsTab.swift; sourceTree = "<group>"; };
+		400000000000000000000045 /* DevicesSettingsTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevicesSettingsTab.swift; sourceTree = "<group>"; };
+		400000000000000000000046 /* AutoLockSettingsTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoLockSettingsTab.swift; sourceTree = "<group>"; };
+		400000000000000000000047 /* SecuritySettingsTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecuritySettingsTab.swift; sourceTree = "<group>"; };
+		400000000000000000000048 /* AboutSettingsTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutSettingsTab.swift; sourceTree = "<group>"; };
 		400000000000000000000012 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		400000000000000000000021 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		400000000000000000000022 /* AirLatchiOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AirLatchiOS.entitlements; sourceTree = "<group>"; };
@@ -59,6 +72,7 @@
 		400000000000000000000028 /* CompanionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionController.swift; sourceTree = "<group>"; };
 		400000000000000000000029 /* QRScannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScannerView.swift; sourceTree = "<group>"; };
 		400000000000000000000030 /* CompanionHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionHomeView.swift; sourceTree = "<group>"; };
+		400000000000000000000049 /* IOSDesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSDesignSystem.swift; sourceTree = "<group>"; };
 		400000000000000000000031 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -139,12 +153,34 @@
 		100000000000000000000007 /* Views */ = {
 			isa = PBXGroup;
 			children = (
-				400000000000000000000008 /* RSSISparklineView.swift */,
 				400000000000000000000009 /* CountdownHUDPanel.swift */,
 				400000000000000000000010 /* MenuBarView.swift */,
-				400000000000000000000011 /* SettingsView.swift */,
+				100000000000000000000012 /* Components */,
+				100000000000000000000013 /* Settings */,
 			);
 			path = Views;
+			sourceTree = "<group>";
+		};
+		100000000000000000000012 /* Components */ = {
+			isa = PBXGroup;
+			children = (
+				400000000000000000000041 /* MacDesignSystem.swift */,
+				400000000000000000000042 /* ProximityDistanceBarView.swift */,
+			);
+			path = Components;
+			sourceTree = "<group>";
+		};
+		100000000000000000000013 /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+				400000000000000000000043 /* SettingsView.swift */,
+				400000000000000000000044 /* GeneralSettingsTab.swift */,
+				400000000000000000000045 /* DevicesSettingsTab.swift */,
+				400000000000000000000046 /* AutoLockSettingsTab.swift */,
+				400000000000000000000047 /* SecuritySettingsTab.swift */,
+				400000000000000000000048 /* AboutSettingsTab.swift */,
+			);
+			path = Settings;
 			sourceTree = "<group>";
 		};
 		100000000000000000000009 /* AirLatchiOS */ = {
@@ -177,8 +213,17 @@
 			children = (
 				400000000000000000000029 /* QRScannerView.swift */,
 				400000000000000000000030 /* CompanionHomeView.swift */,
+				100000000000000000000014 /* Components */,
 			);
 			path = Views;
+			sourceTree = "<group>";
+		};
+		100000000000000000000014 /* Components */ = {
+			isa = PBXGroup;
+			children = (
+				400000000000000000000049 /* IOSDesignSystem.swift */,
+			);
+			path = Components;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -342,10 +387,16 @@
 				500000000000000000000005 /* MacSystemBridge.swift in Sources */,
 				500000000000000000000006 /* MacBluetoothCentral.swift in Sources */,
 				500000000000000000000007 /* AirLatchMacController.swift in Sources */,
-				500000000000000000000008 /* RSSISparklineView.swift in Sources */,
+				500000000000000000000041 /* MacDesignSystem.swift in Sources */,
+				500000000000000000000042 /* ProximityDistanceBarView.swift in Sources */,
 				500000000000000000000009 /* CountdownHUDPanel.swift in Sources */,
 				500000000000000000000010 /* MenuBarView.swift in Sources */,
-				500000000000000000000011 /* SettingsView.swift in Sources */,
+				500000000000000000000043 /* SettingsView.swift in Sources */,
+				500000000000000000000044 /* GeneralSettingsTab.swift in Sources */,
+				500000000000000000000045 /* DevicesSettingsTab.swift in Sources */,
+				500000000000000000000046 /* AutoLockSettingsTab.swift in Sources */,
+				500000000000000000000047 /* SecuritySettingsTab.swift in Sources */,
+				500000000000000000000048 /* AboutSettingsTab.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -361,6 +412,7 @@
 				500000000000000000000028 /* CompanionController.swift in Sources */,
 				500000000000000000000029 /* QRScannerView.swift in Sources */,
 				500000000000000000000030 /* CompanionHomeView.swift in Sources */,
+				500000000000000000000049 /* IOSDesignSystem.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
