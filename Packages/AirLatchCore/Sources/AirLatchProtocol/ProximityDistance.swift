@@ -86,11 +86,15 @@ public struct ProximityDistanceEstimator: Codable, Equatable, Sendable {
             return nil
         }
 
-        let exponent = (nearRSSI - farRSSI) / (10.0 * log10(farMeters / nearMeters))
-        let rssiAtOneMeter = nearRSSI + (10.0 * exponent * log10(nearMeters))
+        let rawExponent = (nearRSSI - farRSSI) / (10.0 * log10(farMeters / nearMeters))
+        guard rawExponent >= 1.2 && rawExponent <= 5.0 else {
+            return nil
+        }
+        let clampedExponent = min(max(rawExponent, 1.6), 4.5)
+        let rssiAtOneMeter = nearRSSI + (10.0 * clampedExponent * log10(nearMeters))
         return ProximityDistanceEstimator(
             referenceRSSIAtOneMeter: rssiAtOneMeter,
-            pathLossExponent: exponent
+            pathLossExponent: clampedExponent
         )
     }
 }

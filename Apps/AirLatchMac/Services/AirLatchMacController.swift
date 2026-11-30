@@ -379,13 +379,16 @@ public final class AirLatchMacController {
     }
 
     private func finishCalibration(for point: DistanceCalibrationPoint) {
-        let samples = calibrationSampleBuffer
+        let validSamples = calibrationSampleBuffer.filter {
+            $0.isFinite && $0 >= KalmanRSSIFilter.minimumValidRSSI && $0 <= KalmanRSSIFilter.maximumValidRSSI
+        }
         activeCalibrationPoint = nil
         calibrationTask = nil
         calibrationSampleBuffer.removeAll()
 
-        guard let median = ProximityDistanceEstimator.medianRSSI(of: samples) ?? representativeSmoothedRSSI else {
-            calibrationStatus = .failed("No stable BLE signal received during sampling.")
+        guard validSamples.count >= 3,
+              let median = ProximityDistanceEstimator.medianRSSI(of: validSamples) else {
+            calibrationStatus = .failed("Not enough primary iPhone RSSI samples (\(validSamples.count)/3 needed).")
             return
         }
 
@@ -413,7 +416,6 @@ public final class AirLatchMacController {
             }
 
         case .threeMeters:
-            sampledThreeMeterRSSI = median
             let anchorOneM = sampledOneMeterRSSI ?? config.referenceRSSIAtOneMeter
             guard let solved = ProximityDistanceEstimator.calibrated(
                 nearMeters: 1.0,
@@ -421,11 +423,13 @@ public final class AirLatchMacController {
                 farMeters: 3.0,
                 farRSSI: median
             ) else {
+                sampledThreeMeterRSSI = nil
                 calibrationStatus = .failed(
-                    "3 m signal (\(Int(median.rounded())) dBm) must be weaker than 1 m (\(Int(anchorOneM.rounded())) dBm). Sample 1 m first."
+                    "3 m signal (\(Int(median.rounded())) dBm) did not drop reliably vs 1 m (\(Int(anchorOneM.rounded())) dBm). Re-sample 1 m and 3 m in clear line of sight."
                 )
                 return
             }
+            sampledThreeMeterRSSI = median
             updateConfig { $0.applyCalibratedEstimator(solved) }
             calibrationStatus = .completed(formatTwoPointMessage(solved))
         }
@@ -635,6 +639,13 @@ public final class AirLatchMacController {
             guard let self else { return }
             if deviceID == self.primaryIPhone?.id {
                 self.latestPrimaryRawRSSI = nil
+                if self.activeCalibrationPoint != nil {
+                    self.calibrationTask?.cancel()
+                    self.calibrationTask = nil
+                    self.activeCalibrationPoint = nil
+                    self.calibrationSampleBuffer.removeAll()
+                    self.calibrationStatus = .failed("iPhone disconnected during calibration.")
+                }
             }
             let effects = self.stateMachine.handle(.deviceDisconnected(deviceID: deviceID, at: timestamp))
             self.execute(effects)

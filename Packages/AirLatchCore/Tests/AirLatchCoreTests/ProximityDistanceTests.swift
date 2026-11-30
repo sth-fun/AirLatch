@@ -89,11 +89,19 @@ struct ProximityDistanceTests {
             #expect(abs(calibrated.estimatedMeters(forRSSI: -58.0) - 3.0) < 0.05)
         }
 
-        // Far signal stronger or not meaningfully weaker than near signal is rejected.
+        // Far signal stronger, nearly flat/unphysical slope, or close distance pair is rejected.
         #expect(
             ProximityDistanceEstimator.calibrated(
                 nearMeters: 1.0,
                 nearRSSI: -55.0,
+                farMeters: 3.0,
+                farRSSI: -52.0
+            ) == nil
+        )
+        #expect(
+            ProximityDistanceEstimator.calibrated(
+                nearMeters: 1.0,
+                nearRSSI: -50.0,
                 farMeters: 3.0,
                 farRSSI: -52.0
             ) == nil
@@ -123,5 +131,19 @@ struct ProximityDistanceTests {
         #expect(abs(config.pathLossExponent - 2.0) < 0.01)
         #expect(abs(config.lockDistanceMeters - 3.5) < 0.05)
         #expect(config.unlockThresholdRSSI - config.lockThresholdRSSI >= 6.0)
+    }
+
+    @Test("Legacy partial JSON decodes with V2 estimator defaults and caps away lock at 8 meters")
+    func backwardCompatibleConfigDecodingAndUpperBoundClamp() throws {
+        let legacyJSON = #"{"isEnabled":true,"unlockMode":"autoUnlock","lockThresholdRSSI":-78,"unlockThresholdRSSI":-70}"#
+        let decoded = try JSONDecoder().decode(ProximityConfig.self, from: Data(legacyJSON.utf8))
+        #expect(decoded.unlockMode == .autoUnlock)
+        #expect(decoded.referenceRSSIAtOneMeter == ProximityDistanceEstimator.defaultReferenceRSSIAtOneMeter)
+        #expect(decoded.pathLossExponent == ProximityDistanceEstimator.defaultPathLossExponent)
+        #expect(decoded.unlockDebounceSamples == 3)
+
+        var bounded = ProximityConfig()
+        bounded.setAwayLockDistanceMeters(10.0)
+        #expect(abs(bounded.lockDistanceMeters - 8.0) < 0.05)
     }
 }

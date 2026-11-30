@@ -119,6 +119,37 @@ public struct ProximityConfig: Codable, Equatable, Sendable {
         normalize()
     }
 
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        isEnabled = try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
+        unlockMode = try container.decodeIfPresent(UnlockMode.self, forKey: .unlockMode) ?? .lockOnly
+        multiDevicePolicy = try container.decodeIfPresent(MultiDevicePolicy.self, forKey: .multiDevicePolicy) ?? .anyPresent
+        trackedDevices = try container.decodeIfPresent([TrackedDeviceConfig].self, forKey: .trackedDevices) ?? []
+        lockThresholdRSSI = try container.decodeIfPresent(Double.self, forKey: .lockThresholdRSSI) ?? -62.0
+        unlockThresholdRSSI = try container.decodeIfPresent(Double.self, forKey: .unlockThresholdRSSI) ?? -56.0
+        referenceRSSIAtOneMeter = try container.decodeIfPresent(Double.self, forKey: .referenceRSSIAtOneMeter)
+            ?? ProximityDistanceEstimator.defaultReferenceRSSIAtOneMeter
+        pathLossExponent = try container.decodeIfPresent(Double.self, forKey: .pathLossExponent)
+            ?? ProximityDistanceEstimator.defaultPathLossExponent
+        filterPreset = try container.decodeIfPresent(FilterSensitivityPreset.self, forKey: .filterPreset) ?? .balanced
+        gracePeriodSeconds = try container.decodeIfPresent(TimeInterval.self, forKey: .gracePeriodSeconds) ?? 3.0
+        signalLostTimeoutSeconds = try container.decodeIfPresent(TimeInterval.self, forKey: .signalLostTimeoutSeconds) ?? 8.0
+        inputActivityCooldownSeconds = try container.decodeIfPresent(TimeInterval.self, forKey: .inputActivityCooldownSeconds) ?? 5.0
+        unlockDebounceSamples = try container.decodeIfPresent(Int.self, forKey: .unlockDebounceSamples) ?? 3
+        autoLockNotificationWindowSeconds = try container.decodeIfPresent(TimeInterval.self, forKey: .autoLockNotificationWindowSeconds) ?? 3.0
+        wakeGracePeriodSeconds = try container.decodeIfPresent(TimeInterval.self, forKey: .wakeGracePeriodSeconds) ?? 4.0
+        unlockRequestTTLSeconds = try container.decodeIfPresent(TimeInterval.self, forKey: .unlockRequestTTLSeconds)
+            ?? BLEConstants.defaultUnlockRequestTTLSeconds
+        unlockVerificationTimeoutSeconds = try container.decodeIfPresent(TimeInterval.self, forKey: .unlockVerificationTimeoutSeconds) ?? 5.0
+        maxConsecutiveUnlockFailures = try container.decodeIfPresent(Int.self, forKey: .maxConsecutiveUnlockFailures) ?? 2
+        trustedWiFiSSIDs = try container.decodeIfPresent(Set<String>.self, forKey: .trustedWiFiSSIDs) ?? []
+        suppressLockDuringMediaCalls = try container.decodeIfPresent(Bool.self, forKey: .suppressLockDuringMediaCalls) ?? true
+        pauseMediaOnLock = try container.decodeIfPresent(Bool.self, forKey: .pauseMediaOnLock) ?? false
+        muteAudioOnLock = try container.decodeIfPresent(Bool.self, forKey: .muteAudioOnLock) ?? false
+        notifyIPhoneOnLock = try container.decodeIfPresent(Bool.self, forKey: .notifyIPhoneOnLock) ?? true
+        normalize()
+    }
+
     /// Log-distance estimator reflecting the user's calibrated 1 m reference and indoor path-loss exponent.
     public var distanceEstimator: ProximityDistanceEstimator {
         ProximityDistanceEstimator(
@@ -149,9 +180,9 @@ public struct ProximityConfig: Codable, Equatable, Sendable {
         normalize()
     }
 
-    /// Sets a single away lock distance (`1.0...10.0` m) and derives a balanced desk unlock distance.
+    /// Sets a single away lock distance (`1.0...8.0` m) and derives a balanced desk unlock distance.
     public mutating func setAwayLockDistanceMeters(_ meters: Double) {
-        let clampedLock = Swift.min(Swift.max(meters.isFinite ? meters : 3.5, 1.0), 10.0)
+        let clampedLock = Swift.min(Swift.max(meters.isFinite ? meters : 3.5, 1.0), 8.0)
         let derivedUnlock = Swift.min(Swift.max(clampedLock * 0.62, 0.5), 3.0)
         lockThresholdRSSI = distanceEstimator.rssi(forMeters: clampedLock)
         unlockThresholdRSSI = distanceEstimator.rssi(forMeters: derivedUnlock)
@@ -177,12 +208,12 @@ public struct ProximityConfig: Codable, Equatable, Sendable {
     public mutating func normalize() {
         let minLock = KalmanRSSIFilter.minimumValidRSSI
         let maxLock = KalmanRSSIFilter.maximumValidRSSI - Self.minimumHysteresisGapRSSI
-        let safeLock = lockThresholdRSSI.isFinite ? lockThresholdRSSI : -78.0
+        let safeLock = lockThresholdRSSI.isFinite ? lockThresholdRSSI : -62.0
         lockThresholdRSSI = min(max(safeLock, minLock), maxLock)
 
         let minUnlock = lockThresholdRSSI + Self.minimumHysteresisGapRSSI
         let maxUnlock = KalmanRSSIFilter.maximumValidRSSI
-        let safeUnlock = unlockThresholdRSSI.isFinite ? unlockThresholdRSSI : -70.0
+        let safeUnlock = unlockThresholdRSSI.isFinite ? unlockThresholdRSSI : -56.0
         unlockThresholdRSSI = min(max(safeUnlock, minUnlock), maxUnlock)
 
         referenceRSSIAtOneMeter = Self.clamp(
