@@ -1,33 +1,79 @@
-name: AirLatch CI
+name: CI
 
 on:
   push:
     branches:
       - main
+    paths-ignore:
+      - CHANGELOG.md
   pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build-and-test:
-    name: Build & Test (Core + macOS + iOS)
+  core:
+    name: Core & Scripts (Swift & Release Tests)
+    if: "github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release): ')"
     runs-on: macos-15
-
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
-      - name: Inspect Swift and Xcode toolchain
+      - name: Inspect Swift and Python toolchain
         run: |
           swift --version
-          xcodebuild -version
+          python3 --version
+
+      - name: Run release script unit tests
+        run: python3 -m unittest discover -s scripts -p "test_*.py" -v
+
+      - name: Verify version metadata consistency
+        run: python3 scripts/release_meta.py verify
 
       - name: Run AirLatchCore Swift tests
         run: cd Packages/AirLatchCore && swift test
+
+  apps:
+    name: Apple Apps (macOS & iOS Build)
+    if: "github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(release): ')"
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Inspect Xcode toolchain
+        run: xcodebuild -version
+
+      - name: Determine macOS configuration
+        id: mac-cfg
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "configuration=Debug" >> "$GITHUB_OUTPUT"
+          else
+            echo "configuration=Release" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Build AirLatchMac
         run: >-
           xcodebuild
           -project AirLatch.xcodeproj
           -scheme AirLatchMac
+          -configuration "${{ steps.mac-cfg.outputs.configuration }}"
           -destination "platform=macOS"
           CODE_SIGNING_ALLOWED=NO
           build
@@ -37,6 +83,7 @@ jobs:
           xcodebuild
           -project AirLatch.xcodeproj
           -scheme AirLatchiOS
+          -configuration Debug
           -destination "generic/platform=iOS Simulator"
           CODE_SIGNING_ALLOWED=NO
           build

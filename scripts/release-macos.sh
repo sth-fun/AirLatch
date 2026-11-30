@@ -6,7 +6,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-VERSION="0.1.0"
+VERSION="1.0.0"
+BUILD_NUMBER=""
 TEAM_ID="${AIRLATCH_TEAM_ID:-}"
 NOTARY_PROFILE="${AIRLATCH_NOTARY_PROFILE:-AirLatchNotary}"
 OUTPUT_DIR="$REPO_ROOT/dist"
@@ -17,7 +18,8 @@ usage() {
 Usage: scripts/release-macos.sh [options]
 
 Options:
-  --version <semver>          Marketing version (default: 0.1.0)
+  --version <semver>          Marketing version (default: 1.0.0)
+  --build-number <int>        Bundle build number (default: git rev-list --count HEAD)
   --team-id <team_id>         Apple Developer Team ID (or set AIRLATCH_TEAM_ID)
   --notary-profile <profile>  xcrun notarytool keychain profile (default: AirLatchNotary)
   --output-dir <path>         Output directory for archive/zip/dmg (default: ./dist)
@@ -30,6 +32,10 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --version)
       VERSION="${2:?Missing value for --version}"
+      shift 2
+      ;;
+    --build-number)
+      BUILD_NUMBER="${2:?Missing value for --build-number}"
       shift 2
       ;;
     --team-id)
@@ -65,6 +71,10 @@ if [[ -z "$TEAM_ID" ]]; then
   exit 1
 fi
 
+if [[ -z "$BUILD_NUMBER" ]]; then
+  BUILD_NUMBER="$(git -C "$REPO_ROOT" rev-list --count HEAD)"
+fi
+
 for tool in xcodebuild xcrun ditto hdiutil shasum spctl; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     echo "Error: required tool '$tool' not found in PATH." >&2
@@ -78,13 +88,14 @@ if [[ ! -f "$EXPORT_TEMPLATE" ]]; then
   exit 1
 fi
 
+ASSET_PREFIX="AirLatch-v${VERSION}-build${BUILD_NUMBER}"
 WORK_DIR="$OUTPUT_DIR/build-$VERSION"
 ARCHIVE_PATH="$WORK_DIR/AirLatchMac.xcarchive"
 EXPORT_PATH="$WORK_DIR/export"
 EXPORT_PLIST="$WORK_DIR/ExportOptions.plist"
 APP_PATH="$EXPORT_PATH/AirLatchMac.app"
-ZIP_PATH="$OUTPUT_DIR/AirLatchMac-$VERSION.zip"
-DMG_PATH="$OUTPUT_DIR/AirLatchMac-$VERSION.dmg"
+ZIP_PATH="$OUTPUT_DIR/${ASSET_PREFIX}-macos.zip"
+DMG_PATH="$OUTPUT_DIR/${ASSET_PREFIX}-macos.dmg"
 
 run_cmd() {
   if [[ "$DRY_RUN" == true ]]; then
@@ -110,6 +121,7 @@ run_cmd xcodebuild archive \
   -configuration Release \
   -archivePath "$ARCHIVE_PATH" \
   MARKETING_VERSION="$VERSION" \
+  CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
   DEVELOPMENT_TEAM="$TEAM_ID"
 
 # 2. Export Developer-ID signed app bundle

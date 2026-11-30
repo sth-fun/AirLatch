@@ -1,0 +1,269 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0; leave empty for build-only verification without publishing)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify Metadata & Core Tests
+    runs-on: macos-15
+    timeout-minutes: 15
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      build_number: ${{ steps.meta.outputs.build_number }}
+      asset_prefix: ${{ steps.meta.outputs.asset_prefix }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Run release script unit tests
+        run: python3 -m unittest discover -s scripts -p "test_*.py" -v
+
+      - name: Verify manifest versions & resolve release metadata
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          TAG="${INPUT_TAG:-}"
+          if [ -z "$TAG" ] && [[ "${GITHUB_REF:-}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          if [ -n "$TAG" ]; then
+            python3 scripts/release_meta.py verify --tag "$TAG" --github-output "$GITHUB_OUTPUT"
+          else
+            python3 scripts/release_meta.py verify --github-output "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run AirLatchCore Swift tests
+        run: cd Packages/AirLatchCore && swift test
+
+  build:
+    name: Build macOS Release
+    needs: [verify]
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Inspect Xcode toolchain
+        run: xcodebuild -version
+
+      - name: Build and package macOS release artifacts
+        id: package
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          BUILD_NUMBER: ${{ needs.verify.outputs.build_number }}
+          ASSET_PREFIX: ${{ needs.verify.outputs.asset_prefix }}
+          DEVELOPER_ID_CERT_P12: ${{ secrets.APPLE_DEVELOPER_ID_CERT_P12 }}
+          DEVELOPER_ID_CERT_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_CERT_PASSWORD }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          NOTARY_APPLE_ID: ${{ secrets.APPLE_NOTARY_APPLE_ID }}
+          NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORK_DIR="$RUNNER_TEMP/airlatch-release"
+          EXPORT_PATH="$WORK_DIR/export"
+          STAGE_DIR="release-assets"
+          mkdir -p "$WORK_DIR" "$EXPORT_PATH" "$STAGE_DIR"
+
+          APP_PATH="$EXPORT_PATH/AirLatchMac.app"
+          ZIP_PATH="$STAGE_DIR/${ASSET_PREFIX}-macos.zip"
+          DMG_PATH="$STAGE_DIR/${ASSET_PREFIX}-macos.dmg"
+
+          if [ -n "${DEVELOPER_ID_CERT_P12}" ] && [ -n "${DEVELOPER_ID_CERT_PASSWORD}" ] && [ -n "${TEAM_ID}" ]; then
+            KEYCHAIN_PATH="$WORK_DIR/signing.keychain-db"
+            KEYCHAIN_PASS="airlatch-ci-temp"
+            CERT_FILE="$WORK_DIR/devid.p12"
+
+            cleanup_keychain() {
+              security delete-keychain "$KEYCHAIN_PATH" >/dev/null 2>&1 || true
+              rm -f "$CERT_FILE"
+            }
+            trap cleanup_keychain EXIT
+
+            echo "$DEVELOPER_ID_CERT_P12" | base64 --decode > "$CERT_FILE"
+            security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+            security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+            security import "$CERT_FILE" -k "$KEYCHAIN_PATH" -P "$DEVELOPER_ID_CERT_PASSWORD" -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+            security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain-db
+
+            EXPORT_PLIST="$WORK_DIR/ExportOptions.plist"
+            sed "s/__TEAM_ID__/$TEAM_ID/g" packaging/ExportOptions-DeveloperID.plist > "$EXPORT_PLIST"
+
+            ARCHIVE_PATH="$WORK_DIR/AirLatchMac.xcarchive"
+            xcodebuild archive \
+              -project AirLatch.xcodeproj \
+              -scheme AirLatchMac \
+              -configuration Release \
+              -archivePath "$ARCHIVE_PATH" \
+              MARKETING_VERSION="$VERSION" \
+              CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+              DEVELOPMENT_TEAM="$TEAM_ID" \
+              CODE_SIGN_STYLE=Manual \
+              CODE_SIGN_IDENTITY="Developer ID Application"
+
+            xcodebuild -exportArchive \
+              -archivePath "$ARCHIVE_PATH" \
+              -exportOptionsPlist "$EXPORT_PLIST" \
+              -exportPath "$EXPORT_PATH"
+
+            ditto -c -k --keepParent "$APP_PATH" "$ZIP_PATH"
+
+            if [ -n "${NOTARY_APPLE_ID}" ] && [ -n "${NOTARY_PASSWORD}" ]; then
+              xcrun notarytool submit "$ZIP_PATH" \
+                --apple-id "$NOTARY_APPLE_ID" \
+                --team-id "$TEAM_ID" \
+                --password "$NOTARY_PASSWORD" \
+                --wait
+              xcrun stapler staple "$APP_PATH"
+              ditto -c -k --keepParent "$APP_PATH" "$ZIP_PATH"
+            fi
+
+            hdiutil create -volname "AirLatch" -srcfolder "$APP_PATH" -ov -format UDZO "$DMG_PATH"
+
+            if [ -n "${NOTARY_APPLE_ID}" ] && [ -n "${NOTARY_PASSWORD}" ]; then
+              xcrun notarytool submit "$DMG_PATH" \
+                --apple-id "$NOTARY_APPLE_ID" \
+                --team-id "$TEAM_ID" \
+                --password "$NOTARY_PASSWORD" \
+                --wait
+              xcrun stapler staple "$DMG_PATH"
+            fi
+          else
+            DERIVED_DATA="$WORK_DIR/derived"
+            xcodebuild build \
+              -project AirLatch.xcodeproj \
+              -scheme AirLatchMac \
+              -configuration Release \
+              -destination "platform=macOS" \
+              -derivedDataPath "$DERIVED_DATA" \
+              MARKETING_VERSION="$VERSION" \
+              CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+              CODE_SIGNING_ALLOWED=NO
+
+            BUILT_APP="$DERIVED_DATA/Build/Products/Release/AirLatchMac.app"
+            if [ ! -d "$BUILT_APP" ]; then
+              echo "Missing built app at $BUILT_APP" >&2
+              exit 1
+            fi
+            ditto "$BUILT_APP" "$APP_PATH"
+            codesign --force --deep --sign - "$APP_PATH"
+            ditto -c -k --keepParent "$APP_PATH" "$ZIP_PATH"
+            hdiutil create -volname "AirLatch" -srcfolder "$APP_PATH" -ov -format UDZO "$DMG_PATH"
+          fi
+
+          shasum -a 256 "$DMG_PATH" "$ZIP_PATH"
+
+      - name: Upload macOS release artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: airlatch-macos-release
+          path: release-assets/${{ needs.verify.outputs.asset_prefix }}-macos.*
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub Release
+    needs: [verify, build]
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v7
+        with:
+          name: airlatch-macos-release
+          path: release-assets
+
+      - name: Prepare release notes and verify assets
+        env:
+          TAG: ${{ needs.verify.outputs.tag }}
+          BUILD_NUMBER: ${{ needs.verify.outputs.build_number }}
+          ASSET_PREFIX: ${{ needs.verify.outputs.asset_prefix }}
+        shell: bash
+        run: |
+          DMG_ASSET="release-assets/${ASSET_PREFIX}-macos.dmg"
+          ZIP_ASSET="release-assets/${ASSET_PREFIX}-macos.zip"
+          for file in "$DMG_ASSET" "$ZIP_ASSET"; do
+            if [ ! -f "$file" ]; then
+              echo "Missing expected asset: $file" >&2
+              exit 1
+            fi
+          done
+
+          if ! python3 scripts/extract_changelog.py --tag "$TAG" --out release-notes.md 2>/dev/null; then
+            PREV_TAG=$(git describe --tags --abbrev=0 --match "v*" "${TAG}^" 2>/dev/null || true)
+            echo "### Changes" > release-notes.md
+            echo "" >> release-notes.md
+            if [ -n "$PREV_TAG" ]; then
+              git log --no-merges --pretty=format:"- %s (%h)" "${PREV_TAG}..${TAG}" >> release-notes.md
+            else
+              git log --no-merges -n 30 --pretty=format:"- %s (%h)" >> release-notes.md
+            fi
+            echo "" >> release-notes.md
+          fi
+
+          {
+            echo ""
+            echo "**Build**: \`#${BUILD_NUMBER}\`"
+            echo ""
+            echo "### Downloads & Checksums (SHA-256)"
+            echo ""
+            echo '```text'
+            (cd release-assets && sha256sum "${ASSET_PREFIX}-macos.dmg" "${ASSET_PREFIX}-macos.zip")
+            echo '```'
+          } >> release-notes.md
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          BUILD_NUMBER: ${{ needs.verify.outputs.build_number }}
+          ASSET_PREFIX: ${{ needs.verify.outputs.asset_prefix }}
+        shell: bash
+        run: |
+          DMG_ASSET="release-assets/${ASSET_PREFIX}-macos.dmg"
+          ZIP_ASSET="release-assets/${ASSET_PREFIX}-macos.zip"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" \
+              --draft=false \
+              --title "AirLatch $TAG (build $BUILD_NUMBER)" \
+              --notes-file release-notes.md
+            gh release upload "$TAG" \
+              "$DMG_ASSET" \
+              "$ZIP_ASSET" \
+              --clobber
+          else
+            gh release create "$TAG" \
+              "$DMG_ASSET" \
+              "$ZIP_ASSET" \
+              --title "AirLatch $TAG (build $BUILD_NUMBER)" \
+              --notes-file release-notes.md
+          fi

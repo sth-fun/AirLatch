@@ -1,0 +1,136 @@
+---
+name: release
+description: >-
+  Automates preparing, validating, tagging, and directly publishing AirLatch
+  releases to GitHub without manual draft confirmation. Use whenever the user
+  asks to cut, bump, prepare, tag, or publish an AirLatch release.
+---
+
+# AirLatch Autonomous Release Runbook
+
+Use this project-level skill when cutting an **AirLatch** release. All version bumps, changelog updates, verification gates, tagging, and GitHub Release publication run end-to-end without waiting on a manual Draft approval step.
+
+Always use `zsh` on macOS, use `/opt/homebrew/bin/python3` for Python commands, and keep working paths anchored at the `AirLatch` repository root.
+
+---
+
+## Steps
+
+### 1. Pre-flight Checks
+
+Verify you are on `main`, synced with `origin/main`, and have a clean working tree:
+
+```zsh
+git status --short
+git branch --show-current
+git fetch origin main --tags
+git rev-list --left-right --count HEAD...origin/main
+```
+
+Stop and resolve uncommitted work or branch divergence before continuing. Ensure `DESIGN.md` remains untracked (`git ls-files DESIGN.md` must be empty).
+
+### 2. Resolve Target Version & Bump Manifests (If Needed)
+
+Check current manifest versions and existing tags:
+
+```zsh
+/opt/homebrew/bin/python3 scripts/release_meta.py verify
+git tag --list "v*" --sort=-v:refname
+```
+
+- **If releasing the current manifest version** (for example `1.0.0` when tag `v1.0.0` does not yet exist): skip `bump` and keep `X.Y.Z` as is.
+- **If bumping** (`patch`, `minor`, `major`, or explicit `X.Y.Z` supplied by the user): predict the next commit count (`CURRENT_PLUS_ONE=$(( $(git rev-list --count HEAD) + 1 ))`) and update `AirLatch.xcodeproj/project.pbxproj`, `packaging/homebrew/airlatch.rb`, and `scripts/release-macos.sh` in one command:
+
+```zsh
+/opt/homebrew/bin/python3 scripts/release_meta.py bump --version <patch|minor|major|X.Y.Z> --build-number "$(( $(git rev-list --count HEAD) + 1 ))"
+```
+
+### 3. Generate / Update `CHANGELOG.md`
+
+Inspect commits since the previous `v*` tag (or full history for the initial release):
+
+```zsh
+prev_tag=$(git tag --list "v*" --sort=-v:refname | head -n 1)
+if [[ -n "$prev_tag" ]]; then
+  git log --no-merges --oneline "${prev_tag}..HEAD"
+else
+  git log --no-merges --oneline
+fi
+```
+
+Update [CHANGELOG.md](../../../CHANGELOG.md):
+- Keep an empty `## [Unreleased]` heading at the top.
+- Add or update `## [X.Y.Z] - YYYY-MM-DD` grouped under `### Added`, `### Changed`, `### Fixed`, `### Security`, or `### Performance & Reliability`.
+- Verify extraction succeeds:
+
+```zsh
+/opt/homebrew/bin/python3 scripts/extract_changelog.py --tag vX.Y.Z
+```
+
+*(CI falls back to `git log` if a changelog entry is missing, but every tagged release should have curated notes in `CHANGELOG.md`.)*
+
+### 4. Run Full Verification Gates
+
+Execute every local test and build check before committing or tagging:
+
+```zsh
+/opt/homebrew/bin/python3 -m unittest discover -s scripts -p "test_*.py" -v
+/opt/homebrew/bin/python3 scripts/release_meta.py verify
+cd Packages/AirLatchCore && swift test && cd ../..
+xcodebuild -project AirLatch.xcodeproj -scheme AirLatchMac -destination "platform=macOS" CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project AirLatch.xcodeproj -scheme AirLatchiOS -destination "generic/platform=iOS Simulator" CODE_SIGNING_ALLOWED=NO build
+```
+
+### 5. Commit Prep Changes, Tag, and Push
+
+Stage and commit any version bump or `CHANGELOG.md` updates (if `git status --short` is non-empty):
+
+```zsh
+git add -- AirLatch.xcodeproj/project.pbxproj packaging/homebrew/airlatch.rb scripts/release-macos.sh CHANGELOG.md
+git commit -m "chore(release): prepare vX.Y.Z"
+```
+
+Verify final version and build number (`git rev-list --count HEAD`) against the tag:
+
+```zsh
+/opt/homebrew/bin/python3 scripts/release_meta.py verify --tag vX.Y.Z
+```
+
+Create the annotated tag and push both `main` and `vX.Y.Z`:
+
+```zsh
+git tag -a vX.Y.Z -m "Release vX.Y.Z"
+git push origin main
+git push origin vX.Y.Z
+```
+
+### 6. Monitor GitHub Actions & Verify Public Release
+
+Watch [`.github/workflows/release.yml`](../../../.github/workflows/release.yml) and verify attached macOS artifacts:
+
+```zsh
+gh run list --workflow release.yml --limit 3
+gh run watch <run-id> --exit-status
+gh release view vX.Y.Z --json tagName,name,isDraft,url,assets --jq '{tag: .tagName, name: .name, draft: .isDraft, url: .url, assets: [.assets[].name]}'
+```
+
+Expected assets for build `#N`:
+- `AirLatch-vX.Y.Z-buildN-macos.dmg`
+- `AirLatch-vX.Y.Z-buildN-macos.zip`
+
+### 7. Optional: Local Developer ID Notarization, Homebrew Cask & iOS Distribution
+
+- For locally notarized Developer ID `.dmg`/`.zip` packaging (instead of ad-hoc CI builds without signing secrets), run `./scripts/release-macos.sh --version X.Y.Z --team-id YOUR_TEAM_ID --notary-profile AirLatchNotary` and update `sha256` + upload to the release.
+- Update [packaging/homebrew/airlatch.rb](../../../packaging/homebrew/airlatch.rb) with the published `.dmg` SHA-256 when distributing via Homebrew.
+- Distribute `AirLatchiOS` separately via Xcode Archive / TestFlight / App Store Connect (`App Store` iOS apps cannot be side-loaded as standalone `.dmg` downloads).
+
+---
+
+## Rollback (If a Published Release Has Issues)
+
+Since releases publish directly without Draft staging, delete a broken release and clean its remote/local tag cleanly via:
+
+```zsh
+gh release delete vX.Y.Z -y --cleanup-tag
+git tag -d vX.Y.Z
+```

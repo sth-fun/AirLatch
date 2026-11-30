@@ -1,11 +1,11 @@
 cask "airlatch" do
-  version "0.1.0"
+  version "1.0.0,11"
   sha256 "REPLACE_WITH_RELEASE_DMG_SHA256"
 
-  url "https://github.com/OWNER/AirLatch/releases/download/v#{version}/AirLatchMac-#{version}.dmg"
+  url "https://github.com/sth-fun/AirLatch/releases/download/v#{version.csv.first}/AirLatch-v#{version.csv.first}-build#{version.csv.second}-macos.dmg"
   name "AirLatch"
   desc "Zero-cloud Bluetooth LE proximity lock and unlock utility for macOS and iOS"
-  homepage "https://github.com/OWNER/AirLatch"
+  homepage "https://airlatch.sthfun.app"
 
   depends_on macos: ">= :sonoma"
 
