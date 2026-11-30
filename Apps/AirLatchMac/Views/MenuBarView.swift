@@ -300,14 +300,9 @@ struct MenuBarView: View {
                             .font(.system(size: 9, weight: .semibold))
                             .foregroundStyle(palette.muted)
                     }
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(palette.text)
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6.5)
-                    .background(palette.controlBackground, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
-                .menuStyle(.borderlessButton)
+                .menuStyle(.button)
+                .buttonStyle(AirLatchMacButtonStyle(variant: .neutral, fullWidth: true))
                 .menuIndicator(.hidden)
             }
         }
@@ -356,7 +351,8 @@ struct MenuBarView: View {
                             .strokeBorder(palette.hairline, lineWidth: 1)
                     )
                 }
-                .menuStyle(.borderlessButton)
+                .menuStyle(.button)
+                .buttonStyle(.plain)
                 .menuIndicator(.hidden)
                 .fixedSize()
             }

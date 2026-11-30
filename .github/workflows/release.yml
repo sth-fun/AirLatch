@@ -176,19 +176,25 @@ jobs:
               HAS_MAC_PROFILE=true
             fi
 
-            python3 - Apps/AirLatchMac/AirLatchMac.entitlements "$RUNTIME_ENTITLEMENTS" "$TEAM_ID" "$HAS_MAC_PROFILE" <<'PY'
+            python3 - Apps/AirLatchMac/AirLatchMac.entitlements "$RUNTIME_ENTITLEMENTS" "$TEAM_ID" "$HAS_MAC_PROFILE" "$APP_PATH/Contents/Info.plist" <<'PY'
           import plistlib, sys
 
-          src, dst, team_id, has_profile = sys.argv[1:5]
+          src, dst, team_id, has_profile, info_plist = sys.argv[1:6]
           with open(src, "rb") as fp:
               data = plistlib.load(fp)
           if has_profile == "true":
+              with open(info_plist, "rb") as fp:
+                  bundle_id = plistlib.load(fp)["CFBundleIdentifier"]
               groups = data.get("keychain-access-groups") or []
               data["keychain-access-groups"] = [
                   g.replace("$(AppIdentifierPrefix)", f"{team_id}.") for g in groups
               ]
+              data["com.apple.application-identifier"] = f"{team_id}.{bundle_id}"
+              data["com.apple.developer.team-identifier"] = team_id
           else:
               data.pop("keychain-access-groups", None)
+              data.pop("com.apple.application-identifier", None)
+              data.pop("com.apple.developer.team-identifier", None)
           with open(dst, "wb") as fp:
               plistlib.dump(data, fp)
           PY

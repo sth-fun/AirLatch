@@ -52,18 +52,33 @@ public final class MacKeychainStore {
     /// Checks whether the Data Protection Keychain entitlement is active in the current build.
     @discardableResult
     public func probeBackend() -> KeychainBackend {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: KeychainConstants.macPairingService,
-            kSecAttrAccount as String: Self.pairingAccount,
-            kSecUseDataProtectionKeychain as String: true,
-            kSecReturnAttributes as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
-        ]
-        let status = SecItemCopyMatching(query as CFDictionary, nil)
-        let backend: KeychainBackend = (status == errSecMissingEntitlement) ? .legacyLogin : .dataProtection
+        let backend: KeychainBackend = Self.hasDataProtectionEntitlement() ? .dataProtection : .legacyLogin
         activeBackend = backend
         return backend
+    }
+
+    /// Checks whether the signed bundle carries an entitlement authorizing the Data Protection Keychain.
+    private static func hasDataProtectionEntitlement() -> Bool {
+        var selfCode: SecCode?
+        guard SecCodeCopySelf([], &selfCode) == errSecSuccess, let selfCode else {
+            return false
+        }
+        var staticCode: SecStaticCode?
+        guard SecCodeCopyStaticCode(selfCode, [], &staticCode) == errSecSuccess, let staticCode else {
+            return false
+        }
+        var infoRef: CFDictionary?
+        let flags = SecCSFlags(rawValue: kSecCSSigningInformation)
+        guard SecCodeCopySigningInformation(staticCode, flags, &infoRef) == errSecSuccess,
+              let info = infoRef as? [String: Any],
+              let entitlements = info[kSecCodeInfoEntitlementsDict as String] as? [String: Any] else {
+            return false
+        }
+        let hasKeychainGroups = (entitlements["keychain-access-groups"] as? [String])?.isEmpty == false
+        let hasAppIdentifier = entitlements["com.apple.application-identifier"] != nil
+            || entitlements["application-identifier"] != nil
+            || (entitlements["com.apple.security.app-sandbox"] as? Bool) == true
+        return hasKeychainGroups && hasAppIdentifier
     }
 
     // MARK: - Pairing Payload
@@ -118,7 +133,7 @@ public final class MacKeychainStore {
     }
 
     public func hasUnlockPassword() -> Bool {
-        (try? loadUnlockPassword()) != nil
+        itemExists(service: KeychainConstants.macUnlockService, account: Self.unlockPasswordAccount)
     }
 
     public func clearUnlockPassword() throws {
@@ -153,14 +168,48 @@ public final class MacKeychainStore {
 
     // MARK: - Two-Tier Keychain Primitives
 
-    private func saveData(_ data: Data, service: String, account: String) throws {
-        do {
-            try writeData(data, service: service, account: account, useDataProtection: true)
-            activeBackend = .dataProtection
-        } catch MacKeychainError.keychainFailure(errSecMissingEntitlement) {
-            try writeData(data, service: service, account: account, useDataProtection: false)
-            activeBackend = .legacyLogin
+    private func baseQuery(service: String, account: String, useDataProtection: Bool) -> [String: Any] {
+        var query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ]
+        if useDataProtection {
+            query[kSecUseDataProtectionKeychain as String] = true
         }
+        return query
+    }
+
+    private func itemExists(service: String, account: String) -> Bool {
+        if Self.hasDataProtectionEntitlement(),
+           queryExists(service: service, account: account, useDataProtection: true) {
+            return true
+        }
+        return queryExists(service: service, account: account, useDataProtection: false)
+    }
+
+    private func queryExists(service: String, account: String, useDataProtection: Bool) -> Bool {
+        var query = baseQuery(service: service, account: account, useDataProtection: useDataProtection)
+        query[kSecReturnAttributes as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        return SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess
+    }
+
+    private func saveData(_ data: Data, service: String, account: String) throws {
+        if Self.hasDataProtectionEntitlement() {
+            do {
+                try writeData(data, service: service, account: account, useDataProtection: true)
+                activeBackend = .dataProtection
+                // Remove any prior Legacy Login Keychain copy to avoid stale duplicates after upgrades.
+                try? deleteItem(service: service, account: account, useDataProtection: false)
+                return
+            } catch MacKeychainError.keychainFailure(errSecMissingEntitlement) {
+                // Fall back to Legacy Login Keychain if Data Protection Keychain is unavailable.
+            }
+        }
+        try writeData(data, service: service, account: account, useDataProtection: false)
+        activeBackend = .legacyLogin
     }
 
     private func writeData(
@@ -169,14 +218,7 @@ public final class MacKeychainStore {
         account: String,
         useDataProtection: Bool
     ) throws {
-        var matchQuery: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account
-        ]
-        if useDataProtection {
-            matchQuery[kSecUseDataProtectionKeychain as String] = true
-        }
+        let matchQuery = baseQuery(service: service, account: account, useDataProtection: useDataProtection)
 
         let updateAttributes: [String: Any] = [
             kSecValueData as String: data,
@@ -203,15 +245,27 @@ public final class MacKeychainStore {
     }
 
     private func readData(service: String, account: String) throws -> Data? {
-        do {
-            let result = try queryData(service: service, account: account, useDataProtection: true)
-            activeBackend = .dataProtection
-            return result
-        } catch MacKeychainError.keychainFailure(errSecMissingEntitlement) {
-            let result = try queryData(service: service, account: account, useDataProtection: false)
-            activeBackend = .legacyLogin
-            return result
+        let hasDPEntitlement = Self.hasDataProtectionEntitlement()
+        if hasDPEntitlement {
+            do {
+                if let data = try queryData(service: service, account: account, useDataProtection: true) {
+                    activeBackend = .dataProtection
+                    return data
+                }
+            } catch MacKeychainError.keychainFailure(errSecMissingEntitlement) {
+                // Fall back to Legacy Login Keychain below.
+            }
         }
+
+        if let legacyData = try queryData(service: service, account: account, useDataProtection: false) {
+            activeBackend = .legacyLogin
+            return legacyData
+        }
+
+        if !hasDPEntitlement {
+            activeBackend = .legacyLogin
+        }
+        return nil
     }
 
     private func queryData(
@@ -219,16 +273,9 @@ public final class MacKeychainStore {
         account: String,
         useDataProtection: Bool
     ) throws -> Data? {
-        var query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
-        ]
-        if useDataProtection {
-            query[kSecUseDataProtectionKeychain as String] = true
-        }
+        var query = baseQuery(service: service, account: account, useDataProtection: useDataProtection)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
 
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
@@ -243,19 +290,17 @@ public final class MacKeychainStore {
     }
 
     private func deleteData(service: String, account: String) throws {
-        for useDP in [true, false] {
-            var query: [String: Any] = [
-                kSecClass as String: kSecClassGenericPassword,
-                kSecAttrService as String: service,
-                kSecAttrAccount as String: account
-            ]
-            if useDP {
-                query[kSecUseDataProtectionKeychain as String] = true
-            }
-            let status = SecItemDelete(query as CFDictionary)
-            if status != errSecSuccess && status != errSecItemNotFound && status != errSecMissingEntitlement {
-                throw MacKeychainError.keychainFailure(status)
-            }
+        if Self.hasDataProtectionEntitlement() {
+            try deleteItem(service: service, account: account, useDataProtection: true)
+        }
+        try deleteItem(service: service, account: account, useDataProtection: false)
+    }
+
+    private func deleteItem(service: String, account: String, useDataProtection: Bool) throws {
+        let query = baseQuery(service: service, account: account, useDataProtection: useDataProtection)
+        let status = SecItemDelete(query as CFDictionary)
+        if status != errSecSuccess && status != errSecItemNotFound && status != errSecMissingEntitlement {
+            throw MacKeychainError.keychainFailure(status)
         }
     }
 }
