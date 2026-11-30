@@ -89,7 +89,6 @@ public final class AirLatchMacController {
     public private(set) var permissions = PermissionDiagnostics()
     public private(set) var isLaunchAtLoginEnabled = false
     public private(set) var hasStoredMacPassword = false
-    public private(set) var keychainBackend: KeychainBackend
     public private(set) var currentWiFiSSID: String?
     public private(set) var lastErrorBanner: String?
     public private(set) var calibrationStatus: DistanceCalibrationStatus = .idle
@@ -132,7 +131,6 @@ public final class AirLatchMacController {
         )
         self.pairingPayload = loadedPairing.payload
         self.lastErrorBanner = loadedPairing.startupError
-        self.keychainBackend = keychain.activeBackend
         self.hasStoredMacPassword = keychain.hasUnlockPassword()
         self.isLaunchAtLoginEnabled = bridge.isLaunchAtLoginEnabled
         self.currentWiFiSSID = bridge.currentWiFiSSID()
@@ -406,7 +404,6 @@ public final class AirLatchMacController {
             let fresh = try PairingPayload.generate(macName: macName)
             try keychainStore.savePairingPayload(fresh)
             pairingPayload = fresh
-            keychainBackend = keychainStore.activeBackend
             lastErrorBanner = nil
             bluetooth.clearAuthError()
             updateConfig { cfg in
@@ -480,7 +477,6 @@ public final class AirLatchMacController {
 
     public func verifyAndSaveMacPassword(_ password: String) async throws {
         try await keychainStore.verifyAndSaveUnlockPassword(password)
-        keychainBackend = keychainStore.activeBackend
         hasStoredMacPassword = true
         lastErrorBanner = nil
     }
@@ -512,7 +508,6 @@ public final class AirLatchMacController {
             bluetoothStatus: bluetooth.bluetoothPermission
         )
         isLaunchAtLoginEnabled = systemBridge.isLaunchAtLoginEnabled
-        keychainBackend = keychainStore.probeBackend()
         hasStoredMacPassword = keychainStore.hasUnlockPassword()
         currentWiFiSSID = systemBridge.currentWiFiSSID()
     }
