@@ -358,6 +358,20 @@ struct ProximityStateMachineTests {
         }
     }
 
+    @Test("Sentinel 127 RSSI samples do not extend signalLostTimeoutSeconds")
+    func sentinel127DoesNotRefreshSignalTimeout() {
+        var machine = ProximityStateMachine(config: makeSingleDeviceConfig())
+        _ = machine.handle(.rssiSample(deviceID: iPhoneID, rssi: -60, at: t0))
+        _ = machine.handle(.rssiSample(deviceID: iPhoneID, rssi: 127, at: t0.addingTimeInterval(2)))
+        _ = machine.handle(.rssiSample(deviceID: iPhoneID, rssi: 127, at: t0.addingTimeInterval(4)))
+        _ = machine.handle(.rssiSample(deviceID: iPhoneID, rssi: 127, at: t0.addingTimeInterval(6)))
+        _ = machine.handle(.tick(at: t0.addingTimeInterval(8.0)))
+        guard case .awayPending = machine.state else {
+            Issue.record("Expected awayPending at 8.0s despite sentinel 127 samples")
+            return
+        }
+    }
+
     @Test("User input, active media calls, trusted Wi-Fi, HUD cancel, and timed pause protect against lock")
     func antiDisturbanceGuardsAndPause() {
         var config = makeSingleDeviceConfig()

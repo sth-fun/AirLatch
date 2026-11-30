@@ -380,7 +380,7 @@ private final class CoreBluetoothWorker: NSObject, @unchecked Sendable, CBCentra
             if isNearbyScanEnabled && RSSI.intValue != 127 {
                 onEvent(.discoveredNearbyDevice(id: peripheral.identifier, name: name, rssi: rssiValue, at: now))
             }
-            if isMonitoringActive && passiveDeviceIDs.contains(peripheral.identifier) {
+            if isMonitoringActive && RSSI.intValue != 127 && passiveDeviceIDs.contains(peripheral.identifier) {
                 onEvent(.passiveDeviceRSSI(deviceID: peripheral.identifier, rssi: rssiValue, at: now))
             }
             return
@@ -571,7 +571,8 @@ private final class CoreBluetoothWorker: NSObject, @unchecked Sendable, CBCentra
 
     func peripheral(_ peripheral: CBPeripheral, didReadRSSI RSSI: NSNumber, error: Error?) {
         guard peripheral === activePeripheral, isAuthenticated else { return }
-        if error != nil {
+        let rssiValue = RSSI.doubleValue
+        if error != nil || RSSI.intValue == 127 || !rssiValue.isFinite {
             consecutiveRSSIErrors += 1
             if consecutiveRSSIErrors >= 5 {
                 let peripheralID = peripheral.identifier
@@ -583,7 +584,7 @@ private final class CoreBluetoothWorker: NSObject, @unchecked Sendable, CBCentra
             return
         }
         consecutiveRSSIErrors = 0
-        onEvent(.companionRSSI(peripheralID: peripheral.identifier, rssi: RSSI.doubleValue, at: Date()))
+        onEvent(.companionRSSI(peripheralID: peripheral.identifier, rssi: rssiValue, at: Date()))
     }
 }
 

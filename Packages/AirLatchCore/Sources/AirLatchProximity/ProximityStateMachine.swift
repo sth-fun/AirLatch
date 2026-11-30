@@ -278,14 +278,13 @@ public struct ProximityStateMachine: Equatable, Sendable {
             return
         }
 
+        guard rssi.isFinite, rssi != KalmanRSSIFilter.sentinelInvalidRSSI else {
+            return
+        }
+
         runtime.lastSampleAt = now
         runtime.isConnected = true
         runtime.hasEstablishedSignal = true
-
-        guard rssi.isFinite, rssi != KalmanRSSIFilter.sentinelInvalidRSSI else {
-            deviceStates[deviceID] = runtime
-            return
-        }
 
         runtime.rawRSSI = rssi
         let previousSmoothed = runtime.smoothedRSSI
