@@ -125,6 +125,21 @@ struct ProximityStateMachineTests {
         #expect(machine.state == .awayLocked)
     }
 
+    @Test("Disabling notifyIPhoneOnLock suppresses autoLocked sync event")
+    func disabledNotifyIPhoneSuppressesAutoLockedEvent() {
+        var config = makeSingleDeviceConfig(unlockMode: .lockOnly)
+        config.notifyIPhoneOnLock = false
+        var machine = ProximityStateMachine(config: config)
+
+        _ = feedSamples(into: &machine, deviceID: iPhoneID, rssi: -58, count: 3, startAt: t0)
+        _ = feedSamples(into: &machine, deviceID: iPhoneID, rssi: -90, count: 6, startAt: t0.addingTimeInterval(3))
+        let lockEffects = machine.handle(.tick(at: t0.addingTimeInterval(15)))
+
+        #expect(machine.state == .awayLocked)
+        #expect(lockEffects.contains(.syncMacStatus(event: .none)))
+        #expect(!lockEffects.contains(.syncMacStatus(event: .autoLocked)))
+    }
+
     @Test("Brief RSSI dip cancels awayPending back to present when signal recovers")
     func briefDipRecoversBeforeLock() {
         var machine = ProximityStateMachine(config: makeSingleDeviceConfig())

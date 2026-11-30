@@ -758,6 +758,7 @@ public struct ProximityStateMachine: Equatable, Sendable {
                 isScreenLocked = true
                 lastAutoLockTriggeredAt = now
                 effects.append(.hideCountdownHUD)
+                effects.append(.syncMacStatus(event: config.notifyIPhoneOnLock ? .autoLocked : .none))
                 effects.append(
                     .lockScreen(
                         pauseMedia: config.pauseMediaOnLock,
@@ -765,7 +766,6 @@ public struct ProximityStateMachine: Equatable, Sendable {
                         notifyIPhone: config.notifyIPhoneOnLock
                     )
                 )
-                effects.append(.syncMacStatus(event: .autoLocked))
             } else {
                 let remaining = max(0, lockAt.timeIntervalSince(now))
                 effects.append(.showCountdownHUD(remainingSeconds: remaining))

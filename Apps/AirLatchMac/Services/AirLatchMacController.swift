@@ -785,15 +785,12 @@ public final class AirLatchMacController {
             case .hideCountdownHUD:
                 hudController.hide()
 
-            case .lockScreen(let pauseMedia, let muteAudio, let notifyIPhone):
+            case .lockScreen(let pauseMedia, let muteAudio, _):
                 if pauseMedia {
                     systemBridge.pauseMediaIfPlaying()
                 }
                 if muteAudio {
                     systemBridge.muteSystemAudio()
-                }
-                if notifyIPhone {
-                    pushStatusPayload(event: .autoLocked, at: now)
                 }
                 systemBridge.lockScreenImmediate()
 
