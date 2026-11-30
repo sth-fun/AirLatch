@@ -403,7 +403,9 @@ func makeAccentColorContents() -> [String: Any] {
     ]
 }
 
-let repoRoot = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+let repoRoot = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()
+    .deletingLastPathComponent()
 let macAssets = repoRoot.appendingPathComponent("Apps/AirLatchMac/Assets.xcassets")
 let iosAssets = repoRoot.appendingPathComponent("Apps/AirLatchiOS/Assets.xcassets")
 

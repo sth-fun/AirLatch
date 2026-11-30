@@ -456,7 +456,6 @@ struct AirLatchMacToggleRow: View {
 struct ProximityDistanceBarView: View {
     let currentDistanceMeters: Double?
     let lockDistanceMeters: Double
-    let zone: ProximityZone
 
     @Environment(\.colorScheme) private var colorScheme
 

@@ -738,8 +738,7 @@ private struct DistanceRulesSettingsTab: View {
             VStack(alignment: .leading, spacing: 12) {
                 ProximityDistanceBarView(
                     currentDistanceMeters: controller.representativeEstimatedDistanceMeters,
-                    lockDistanceMeters: displayedLockDistanceMeters,
-                    zone: controller.currentZone
+                    lockDistanceMeters: displayedLockDistanceMeters
                 )
 
                 AirLatchCleanSlider(

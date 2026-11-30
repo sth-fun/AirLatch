@@ -60,19 +60,6 @@ public enum DistanceCalibrationStatus: Equatable, Sendable {
     case failed(String)
 }
 
-/// Timestamped smoothed RSSI sample used by the 60-second sparkline view.
-public struct RSSISamplePoint: Identifiable, Equatable, Sendable {
-    public let id: Date
-    public let timestamp: Date
-    public let rssi: Double
-
-    public init(timestamp: Date, rssi: Double) {
-        self.id = timestamp
-        self.timestamp = timestamp
-        self.rssi = rssi
-    }
-}
-
 /// Central `@MainActor` coordinator binding `ProximityStateMachine`, CoreBluetooth,
 /// Keychain storage, macOS system bridges, and SwiftUI/AppKit surfaces.
 @MainActor
@@ -81,7 +68,6 @@ public final class AirLatchMacController {
     private static let configDefaultsKey = "app.sthfun.airlatch.mac.proximityConfig"
     private static let distanceModelV2MigratedKey = "app.sthfun.airlatch.mac.didMigrateDistanceModelV2"
     private static let calibrationTargetSamples = 6
-    private static let historyWindowSeconds: TimeInterval = 60
 
     public let keychainStore: MacKeychainStore
     public let systemBridge: MacSystemBridge
@@ -95,7 +81,6 @@ public final class AirLatchMacController {
 
     public private(set) var stateMachine: ProximityStateMachine
     public private(set) var pairingPayload: PairingPayload?
-    public private(set) var rssiHistory: [RSSISamplePoint] = []
     public private(set) var permissions = PermissionDiagnostics()
     public private(set) var isLaunchAtLoginEnabled = false
     public private(set) var hasStoredMacPassword = false
@@ -105,7 +90,6 @@ public final class AirLatchMacController {
     public private(set) var calibrationStatus: DistanceCalibrationStatus = .idle
     public private(set) var sampledOneMeterRSSI: Double?
     public private(set) var sampledThreeMeterRSSI: Double?
-    public private(set) var latestPrimaryRawRSSI: Double?
     public var selectedSettingsTab: MacSettingsTab = .general
 
     private let hudController = CountdownHUDPanelController()
@@ -200,14 +184,6 @@ public final class AirLatchMacController {
         config.distanceEstimator.estimatedMeters(forOptionalRSSI: representativeSmoothedRSSI)
     }
 
-    public var currentZone: ProximityZone {
-        ProximityZone.classify(
-            rssi: representativeSmoothedRSSI,
-            lockThreshold: config.lockThresholdRSSI,
-            unlockThreshold: config.unlockThresholdRSSI
-        )
-    }
-
     public var pairingURLString: String {
         (try? pairingPayload?.toPairingURL().absoluteString) ?? ""
     }
@@ -224,23 +200,6 @@ public final class AirLatchMacController {
             return "MenuBarLocked"
         case .trustedNetwork, .present:
             return isCompanionAuthenticated ? "MenuBarConnected" : "MenuBarOff"
-        }
-    }
-
-    public var menuBarSymbolName: String {
-        switch stateMachine.state {
-        case .disabled:
-            return "lock.slash"
-        case .paused:
-            return "pause.circle"
-        case .trustedNetwork:
-            return "wifi"
-        case .awayPending:
-            return "timer"
-        case .awayLocked, .manualLockedWaitDeparture, .awaitingIPhoneConfirm:
-            return "lock.fill"
-        case .present:
-            return isCompanionAuthenticated ? "lock.open.fill" : "lock.open"
         }
     }
 
@@ -305,39 +264,9 @@ public final class AirLatchMacController {
         setAwayLockDistanceMeters(currentMeters)
     }
 
-    public func calibrateUnlockThresholdToCurrent() {
-        guard let currentRSSI = representativeSmoothedRSSI else { return }
-        updateConfig { cfg in
-            cfg.unlockThresholdRSSI = currentRSSI
-        }
-    }
-
     public func setAwayLockDistanceMeters(_ meters: Double) {
         updateConfig { cfg in
             cfg.setAwayLockDistanceMeters(meters)
-        }
-    }
-
-    public func setLockDistanceMeters(_ meters: Double) {
-        updateConfig { cfg in
-            cfg.setLockDistanceMeters(meters)
-        }
-    }
-
-    public func setUnlockDistanceMeters(_ meters: Double) {
-        updateConfig { cfg in
-            cfg.setUnlockDistanceMeters(meters)
-        }
-    }
-
-    public func calibrateOneMeterReferenceToCurrent() {
-        guard let currentRSSI = representativeSmoothedRSSI else { return }
-        updateConfig { cfg in
-            let updatedEstimator = ProximityDistanceEstimator(
-                referenceRSSIAtOneMeter: currentRSSI.rounded(),
-                pathLossExponent: cfg.pathLossExponent
-            )
-            cfg.applyCalibratedEstimator(updatedEstimator)
         }
     }
 
@@ -467,36 +396,17 @@ public final class AirLatchMacController {
     public func unpairIPhone() {
         hudController.hide()
         resetCalibrationState()
-        latestPrimaryRawRSSI = nil
         do {
             let macName = Host.current().localizedName ?? "Mac"
             let fresh = try PairingPayload.generate(macName: macName)
             try keychainStore.savePairingPayload(fresh)
             pairingPayload = fresh
             keychainBackend = keychainStore.activeBackend
-            rssiHistory.removeAll()
             lastErrorBanner = nil
             bluetooth.clearAuthError()
             updateConfig { cfg in
                 cfg.trackedDevices.removeAll { $0.role == .primaryIPhone }
             }
-        } catch {
-            lastErrorBanner = error.localizedDescription
-        }
-    }
-
-    public func regeneratePairingSecret() {
-        do {
-            let macName = Host.current().localizedName ?? "Mac"
-            let fresh = try PairingPayload.generate(
-                macDeviceID: pairingPayload?.macDeviceID ?? UUID(),
-                macName: macName
-            )
-            try keychainStore.savePairingPayload(fresh)
-            pairingPayload = fresh
-            keychainBackend = keychainStore.activeBackend
-            syncBluetoothConfiguration()
-            lastErrorBanner = nil
         } catch {
             lastErrorBanner = error.localizedDescription
         }
@@ -627,33 +537,28 @@ public final class AirLatchMacController {
             if deviceID == self.primaryIPhone?.id,
                rssi.isFinite,
                rssi >= KalmanRSSIFilter.minimumValidRSSI,
-               rssi <= KalmanRSSIFilter.maximumValidRSSI {
-                self.latestPrimaryRawRSSI = rssi
-                if let activePoint = self.activeCalibrationPoint {
-                    self.calibrationSampleBuffer.append(rssi)
-                    self.calibrationStatus = .sampling(
-                        point: activePoint,
-                        collectedCount: min(self.calibrationSampleBuffer.count, Self.calibrationTargetSamples),
-                        targetCount: Self.calibrationTargetSamples
-                    )
-                }
+               rssi <= KalmanRSSIFilter.maximumValidRSSI,
+               let activePoint = self.activeCalibrationPoint {
+                self.calibrationSampleBuffer.append(rssi)
+                self.calibrationStatus = .sampling(
+                    point: activePoint,
+                    collectedCount: min(self.calibrationSampleBuffer.count, Self.calibrationTargetSamples),
+                    targetCount: Self.calibrationTargetSamples
+                )
             }
             let effects = self.stateMachine.handle(.rssiSample(deviceID: deviceID, rssi: rssi, at: timestamp))
-            self.recordHistorySample(at: timestamp)
             self.execute(effects)
         }
 
         bluetooth.onDeviceDisconnected = { [weak self] deviceID, timestamp in
             guard let self else { return }
-            if deviceID == self.primaryIPhone?.id {
-                self.latestPrimaryRawRSSI = nil
-                if self.activeCalibrationPoint != nil {
-                    self.calibrationTask?.cancel()
-                    self.calibrationTask = nil
-                    self.activeCalibrationPoint = nil
-                    self.calibrationSampleBuffer.removeAll()
-                    self.calibrationStatus = .failed("iPhone disconnected during calibration.")
-                }
+            if deviceID == self.primaryIPhone?.id,
+               self.activeCalibrationPoint != nil {
+                self.calibrationTask?.cancel()
+                self.calibrationTask = nil
+                self.activeCalibrationPoint = nil
+                self.calibrationSampleBuffer.removeAll()
+                self.calibrationStatus = .failed("iPhone disconnected during calibration.")
             }
             let effects = self.stateMachine.handle(.deviceDisconnected(deviceID: deviceID, at: timestamp))
             self.execute(effects)
@@ -788,13 +693,6 @@ public final class AirLatchMacController {
             isMonitoringActive: config.isEnabled,
             passiveDeviceIDs: passiveIDs
         )
-    }
-
-    private func recordHistorySample(at timestamp: Date) {
-        guard let rssi = representativeSmoothedRSSI else { return }
-        rssiHistory.append(RSSISamplePoint(timestamp: timestamp, rssi: rssi))
-        let cutoff = timestamp.addingTimeInterval(-Self.historyWindowSeconds)
-        rssiHistory.removeAll { $0.timestamp < cutoff }
     }
 
     private func execute(_ effects: [ProximityEffect]) {

@@ -10,7 +10,6 @@
 		300000000000000000000004 /* AirLatchProtocol in Frameworks */ = {isa = PBXBuildFile; productRef = 300000000000000000000002 /* AirLatchProtocol */; };
 		300000000000000000000005 /* AirLatchProximity in Frameworks */ = {isa = PBXBuildFile; productRef = 300000000000000000000003 /* AirLatchProximity */; };
 		300000000000000000000014 /* AirLatchProtocol in Frameworks */ = {isa = PBXBuildFile; productRef = 300000000000000000000012 /* AirLatchProtocol */; };
-		300000000000000000000015 /* AirLatchProximity in Frameworks */ = {isa = PBXBuildFile; productRef = 300000000000000000000013 /* AirLatchProximity */; };
 		700000000000000000000021 /* Luminare in Frameworks */ = {isa = PBXBuildFile; productRef = 700000000000000000000011 /* Luminare */; };
 		700000000000000000000022 /* Pow in Frameworks */ = {isa = PBXBuildFile; productRef = 700000000000000000000012 /* Pow */; };
 		700000000000000000000023 /* Pow in Frameworks */ = {isa = PBXBuildFile; productRef = 700000000000000000000013 /* Pow */; };
@@ -80,7 +79,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				300000000000000000000014 /* AirLatchProtocol in Frameworks */,
-				300000000000000000000015 /* AirLatchProximity in Frameworks */,
 				700000000000000000000023 /* Pow in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -224,7 +222,6 @@
 			name = AirLatchiOS;
 			packageProductDependencies = (
 				300000000000000000000012 /* AirLatchProtocol */,
-				300000000000000000000013 /* AirLatchProximity */,
 				700000000000000000000013 /* Pow */,
 			);
 			productName = AirLatchiOS;
@@ -517,16 +514,16 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/MrKai77/Luminare";
 			requirement = {
-				branch = main;
-				kind = branch;
+				kind = revision;
+				revision = 26e7922050058953cb2b4c27ea2b5e0e88be4a61;
 			};
 		};
 		700000000000000000000002 /* XCRemoteSwiftPackageReference "Pow" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/EmergeTools/Pow";
 			requirement = {
-				branch = main;
-				kind = branch;
+				kind = revision;
+				revision = 1b4b1dda28c50b95f0872927ee2226fe8b58950e;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
@@ -543,10 +540,6 @@
 		300000000000000000000012 /* AirLatchProtocol */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = AirLatchProtocol;
-		};
-		300000000000000000000013 /* AirLatchProximity */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = AirLatchProximity;
 		};
 		700000000000000000000011 /* Luminare */ = {
 			isa = XCSwiftPackageProductDependency;
