@@ -233,6 +233,7 @@ jobs:
           mkdir -p "$WORK_DIR" "$EXPORT_PATH"
 
           cleanup_ios_credentials() {
+            git checkout -- AirLatch.xcodeproj/project.pbxproj >/dev/null 2>&1 || true
             security delete-keychain "$KEYCHAIN_PATH" >/dev/null 2>&1 || true
             rm -f "$CERT_FILE" "$PROFILE_FILE" "$PROFILE_PLIST" "$ASC_KEY_FILE"
             for prof in "${INSTALLED_PROFILES[@]+"${INSTALLED_PROFILES[@]}"}"; do
@@ -344,6 +345,41 @@ jobs:
             SIGNING_SHA1=$(printf '%s\n' "$IDENTITY_INFO" | sed -n '1p')
             SIGNING_CERT_TYPE=$(printf '%s\n' "$IDENTITY_INFO" | sed -n '2p')
 
+            python3 - "$SIGNING_SHA1" "$TEAM_ID" "$PROFILE_UUID" "$PROFILE_NAME" <<'PY'
+          import json, pathlib, re, sys
+
+          sha1, team_id, profile_uuid, profile_name = sys.argv[1:5]
+          pbx_path = pathlib.Path("AirLatch.xcodeproj/project.pbxproj")
+          text = pbx_path.read_text(encoding="utf-8")
+
+          block_pattern = re.compile(
+              r"(600000000000000000000023 /\* Release \*/ = \{\s*isa = XCBuildConfiguration;\s*buildSettings = \{[\s\S]*?\n\t\t\t\};)"
+          )
+          matches = block_pattern.findall(text)
+          if len(matches) != 1:
+              raise SystemExit(f"Expected 1 AirLatchiOS Release block, found {len(matches)}")
+
+          replacement_lines = "\n".join([
+              f"\t\t\t\tCODE_SIGN_IDENTITY = {json.dumps(sha1)};",
+              "\t\t\t\tCODE_SIGN_STYLE = Manual;",
+              f"\t\t\t\tDEVELOPMENT_TEAM = {team_id};",
+              f"\t\t\t\tPROVISIONING_PROFILE = {json.dumps(profile_uuid)};",
+              f"\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = {json.dumps(profile_name)};",
+          ])
+
+          updated_block, style_count = re.subn(
+              r"^\t\t\t\tCODE_SIGN_STYLE = Automatic;$",
+              replacement_lines,
+              matches[0],
+              count=1,
+              flags=re.MULTILINE,
+          )
+          if style_count != 1 or "CODE_SIGN_STYLE = Manual;" not in updated_block:
+              raise SystemExit("Failed to inject Manual signing settings into AirLatchiOS Release config.")
+
+          pbx_path.write_text(text.replace(matches[0], updated_block, 1), encoding="utf-8")
+          PY
+
             xcodebuild archive \
               -project AirLatch.xcodeproj \
               -scheme AirLatchiOS \
@@ -351,12 +387,7 @@ jobs:
               -destination "generic/platform=iOS" \
               -archivePath "$ARCHIVE_PATH" \
               MARKETING_VERSION="$VERSION" \
-              CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
-              DEVELOPMENT_TEAM="$TEAM_ID" \
-              CODE_SIGN_STYLE=Manual \
-              CODE_SIGN_IDENTITY="$SIGNING_SHA1" \
-              PROVISIONING_PROFILE="$PROFILE_UUID" \
-              PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME"
+              CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
 
             EXPORT_PLIST="$WORK_DIR/ExportOptions.plist"
             python3 - packaging/ExportOptions-AppStore-Manual.plist "$EXPORT_PLIST" "$TEAM_ID" "$PROFILE_NAME" "$SIGNING_CERT_TYPE" <<'PY'
