@@ -6,7 +6,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-VERSION="1.0.0"
+VERSION="1.0.1"
 BUILD_NUMBER=""
 TEAM_ID="${AIRLATCH_TEAM_ID:-}"
 NOTARY_PROFILE="${AIRLATCH_NOTARY_PROFILE:-AirLatchNotary}"
