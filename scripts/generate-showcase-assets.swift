@@ -1089,13 +1089,24 @@ func makeAppStorePosterHTML(
     headlineLine2: String,
     subtitle: String,
     accentGlow: String,
-    variant: IOSScreenVariant
+    variant: IOSScreenVariant,
+    canvasWidth: Int
 ) -> String {
+    let factor = Double(canvasWidth) / 1320.0
+    let padTop = Int(round(132.0 * factor))
+    let padSide = Int(round(92.0 * factor))
+    let padBottom = Int(round(84.0 * factor))
+    let kickerSize = Int(round(28.0 * factor))
+    let h1Size = Int(round(100.0 * factor))
+    let subSize = Int(round(38.0 * factor))
+    let copyGap = Int(round(26.0 * factor))
+    let copyMaxW = Int(round(1100.0 * factor))
+    let subMaxW = Int(round(980.0 * factor))
     let phone = iphoneFrameHTML(
-        frameWidth: 1020,
-        frameHeight: 2080,
+        frameWidth: Int(round(1020.0 * factor)),
+        frameHeight: Int(round(2080.0 * factor)),
         isLightScreen: (variant == .remoteLight),
-        scale: 2.38,
+        scale: 2.38 * factor,
         screenHTML: iosScreenHTML(iosIconURI: iosIconURI, variant: variant)
     )
 
@@ -1115,17 +1126,17 @@ func makeAppStorePosterHTML(
           display: flex;
           flex-direction: column;
           align-items: center;
-          padding: 132px 92px 84px;
+          padding: \(padTop)px \(padSide)px \(padBottom)px;
         }
       </style>
     </head>
     <body>
-      <div style="text-align:center;display:flex;flex-direction:column;align-items:center;gap:26px;max-width:1100px;">
-        <div style="font-size:28px;font-weight:700;letter-spacing:2.4px;text-transform:uppercase;color:\(kickerColor);">\(htmlEscape(kicker))</div>
-        <h1 style="font-size:100px;font-weight:800;line-height:1.06;letter-spacing:-0.036em;color:#F8FAFC;">
+      <div style="text-align:center;display:flex;flex-direction:column;align-items:center;gap:\(copyGap)px;max-width:\(copyMaxW)px;">
+        <div style="font-size:\(kickerSize)px;font-weight:700;letter-spacing:2.4px;text-transform:uppercase;color:\(kickerColor);">\(htmlEscape(kicker))</div>
+        <h1 style="font-size:\(h1Size)px;font-weight:800;line-height:1.06;letter-spacing:-0.036em;color:#F8FAFC;">
           \(htmlEscape(headlineLine1))<br/>\(htmlEscape(headlineLine2))
         </h1>
-        <p style="font-size:38px;line-height:1.42;color:rgba(232,238,248,0.74);max-width:980px;">
+        <p style="font-size:\(subSize)px;line-height:1.42;color:rgba(232,238,248,0.74);max-width:\(subMaxW)px;">
           \(htmlEscape(subtitle))
         </p>
       </div>
@@ -1136,6 +1147,17 @@ func makeAppStorePosterHTML(
     </body>
     </html>
     """
+}
+
+private struct PosterDefinition {
+    let filename: String
+    let kicker: String
+    let kickerColor: String
+    let headlineLine1: String
+    let headlineLine2: String
+    let subtitle: String
+    let accentGlow: String
+    let variant: IOSScreenVariant
 }
 
 // MARK: - Main Entrypoint
@@ -1153,9 +1175,67 @@ func run() async throws {
     let iosIconURI = try base64DataURI(for: iosIconURL)
 
     let docsDir = repoRoot.appendingPathComponent("docs/assets")
-    let appStoreDir = repoRoot.appendingPathComponent("packaging/appstore/screenshots/iphone-6.9")
+    let appStoreBaseDir = repoRoot.appendingPathComponent("packaging/appstore/screenshots")
 
-    let specs: [RenderSpec] = [
+    let posters: [PosterDefinition] = [
+        PosterDefinition(
+            filename: "01-proximity-dashboard.png",
+            kicker: "Bluetooth Proximity",
+            kickerColor: "#10B981",
+            headlineLine1: "Walk away to lock.",
+            headlineLine2: "Return to unlock.",
+            subtitle: "Automatic Bluetooth LE proximity for your Mac — 100% local, zero cloud.",
+            accentGlow: "rgba(16,185,129,0.24)",
+            variant: .pairedDark
+        ),
+        PosterDefinition(
+            filename: "02-face-id-approval.png",
+            kicker: "Face ID Approval",
+            kickerColor: "#F59E0B",
+            headlineLine1: "Approve unlocks",
+            headlineLine2: "with Face ID.",
+            subtitle: "Confirm return-to-desk unlock requests right on your iPhone with a single tap.",
+            accentGlow: "rgba(245,158,11,0.22)",
+            variant: .mode3Confirm
+        ),
+        PosterDefinition(
+            filename: "03-remote-control.png",
+            kicker: "Remote Control & Snooze",
+            kickerColor: "#38BDF8",
+            headlineLine1: "Instant remote lock",
+            headlineLine2: "& 30-min snooze.",
+            subtitle: "Lock or unlock your Mac from across the room, or pause auto-lock during talks.",
+            accentGlow: "rgba(56,189,248,0.22)",
+            variant: .remoteLight
+        ),
+        PosterDefinition(
+            filename: "04-instant-qr-pairing.png",
+            kicker: "Instant Setup",
+            kickerColor: "#10B981",
+            headlineLine1: "Pair in seconds",
+            headlineLine2: "with a local QR code.",
+            subtitle: "Out-of-band key exchange directly between your Mac and iPhone. No accounts ever.",
+            accentGlow: "rgba(16,185,129,0.22)",
+            variant: .onboardingQR
+        ),
+        PosterDefinition(
+            filename: "05-zero-cloud-privacy.png",
+            kicker: "Zero Cloud Privacy",
+            kickerColor: "#38BDF8",
+            headlineLine1: "Zero cloud servers.",
+            headlineLine2: "Encrypted locally.",
+            subtitle: "HMAC-SHA256 handshake, ChaCha20-Poly1305 frames, and device-only Keychain.",
+            accentGlow: "rgba(56,189,248,0.24)",
+            variant: .privacySecurity
+        ),
+    ]
+
+    let posterTargets: [(folder: String, width: Int, height: Int)] = [
+        ("iphone-6.9", 1320, 2868),
+        ("iphone-6.3", 1206, 2622),
+    ]
+
+    var specs: [RenderSpec] = [
         RenderSpec(
             outputPath: docsDir.appendingPathComponent("hero-showcase.png").path,
             width: 2080,
@@ -1174,82 +1254,29 @@ func run() async throws {
             height: 1080,
             html: makeMacOverviewHTML(macIconURI: macIconURI)
         ),
-        RenderSpec(
-            outputPath: appStoreDir.appendingPathComponent("01-proximity-dashboard.png").path,
-            width: 1320,
-            height: 2868,
-            html: makeAppStorePosterHTML(
-                iosIconURI: iosIconURI,
-                kicker: "Bluetooth Proximity",
-                kickerColor: "#10B981",
-                headlineLine1: "Walk away to lock.",
-                headlineLine2: "Return to unlock.",
-                subtitle: "Automatic Bluetooth LE proximity for your Mac — 100% local, zero cloud.",
-                accentGlow: "rgba(16,185,129,0.24)",
-                variant: .pairedDark
-            )
-        ),
-        RenderSpec(
-            outputPath: appStoreDir.appendingPathComponent("02-face-id-approval.png").path,
-            width: 1320,
-            height: 2868,
-            html: makeAppStorePosterHTML(
-                iosIconURI: iosIconURI,
-                kicker: "Face ID Approval",
-                kickerColor: "#F59E0B",
-                headlineLine1: "Approve unlocks",
-                headlineLine2: "with Face ID.",
-                subtitle: "Confirm return-to-desk unlock requests right on your iPhone with a single tap.",
-                accentGlow: "rgba(245,158,11,0.22)",
-                variant: .mode3Confirm
-            )
-        ),
-        RenderSpec(
-            outputPath: appStoreDir.appendingPathComponent("03-remote-control.png").path,
-            width: 1320,
-            height: 2868,
-            html: makeAppStorePosterHTML(
-                iosIconURI: iosIconURI,
-                kicker: "Remote Control & Snooze",
-                kickerColor: "#38BDF8",
-                headlineLine1: "Instant remote lock",
-                headlineLine2: "& 30-min snooze.",
-                subtitle: "Lock or unlock your Mac from across the room, or pause auto-lock during talks.",
-                accentGlow: "rgba(56,189,248,0.22)",
-                variant: .remoteLight
-            )
-        ),
-        RenderSpec(
-            outputPath: appStoreDir.appendingPathComponent("04-instant-qr-pairing.png").path,
-            width: 1320,
-            height: 2868,
-            html: makeAppStorePosterHTML(
-                iosIconURI: iosIconURI,
-                kicker: "Instant Setup",
-                kickerColor: "#10B981",
-                headlineLine1: "Pair in seconds",
-                headlineLine2: "with a local QR code.",
-                subtitle: "Out-of-band key exchange directly between your Mac and iPhone. No accounts ever.",
-                accentGlow: "rgba(16,185,129,0.22)",
-                variant: .onboardingQR
-            )
-        ),
-        RenderSpec(
-            outputPath: appStoreDir.appendingPathComponent("05-zero-cloud-privacy.png").path,
-            width: 1320,
-            height: 2868,
-            html: makeAppStorePosterHTML(
-                iosIconURI: iosIconURI,
-                kicker: "Zero Cloud Privacy",
-                kickerColor: "#38BDF8",
-                headlineLine1: "Zero cloud servers.",
-                headlineLine2: "Encrypted locally.",
-                subtitle: "HMAC-SHA256 handshake, ChaCha20-Poly1305 frames, and device-only Keychain.",
-                accentGlow: "rgba(56,189,248,0.24)",
-                variant: .privacySecurity
-            )
-        ),
     ]
+
+    for target in posterTargets {
+        let dir = appStoreBaseDir.appendingPathComponent(target.folder)
+        for poster in posters {
+            specs.append(RenderSpec(
+                outputPath: dir.appendingPathComponent(poster.filename).path,
+                width: target.width,
+                height: target.height,
+                html: makeAppStorePosterHTML(
+                    iosIconURI: iosIconURI,
+                    kicker: poster.kicker,
+                    kickerColor: poster.kickerColor,
+                    headlineLine1: poster.headlineLine1,
+                    headlineLine2: poster.headlineLine2,
+                    subtitle: poster.subtitle,
+                    accentGlow: poster.accentGlow,
+                    variant: poster.variant,
+                    canvasWidth: target.width
+                )
+            ))
+        }
+    }
 
     let renderer = OffscreenRenderer()
     for spec in specs {
