@@ -1,5 +1,5 @@
 cask "airlatch" do
-  version "1.0.0,20"
+  version "1.0.0,21"
   sha256 "REPLACE_WITH_RELEASE_DMG_SHA256"
 
   url "https://github.com/sth-fun/AirLatch/releases/download/v#{version.csv.first}/AirLatch-v#{version.csv.first}-build#{version.csv.second}-macos.dmg"

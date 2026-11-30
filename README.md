@@ -98,9 +98,10 @@ xcodebuild -project AirLatch.xcodeproj -scheme AirLatchiOS -destination "generic
 
 ## Roadmap
 
-- Dedicated macOS landing site (`https://airlatch.sthfun.app`) with automated live release metadata.
-- Apple Notarization + Sparkle 2 signed auto-update channel and Homebrew Cask publication.
-- Additional multi-device signal fusion heuristics and localization packs.
+- **Multiple Paired Macs**: Pair and control multiple Macs (such as home and office machines) from a single AirLatch iOS app with isolated per-Mac keys and quick switching.
+- **Native watchOS Companion & Widgets**: Standalone Apple Watch companion app plus iOS Lock Screen and Control Center widgets for one-tap remote lock, unlock approval, and live distance status.
+- **Lock & Unlock Automations**: Optional media pause, audio mute, and Apple Shortcuts triggers when stepping away or returning to your desk.
+- **Localization & In-App Updates**: Multi-language UI localization across macOS and iOS alongside signed in-app update notifications on macOS.
 
 ---
 
