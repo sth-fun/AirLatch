@@ -35,8 +35,8 @@ private final class PeripheralBLEWorker: NSObject, @unchecked Sendable, CBPeriph
     private var macStatusCharacteristic: CBMutableCharacteristic?
     private var hasRegisteredService = false
 
-    private var subscribedCentralIDs: Set<UUID> = []
     private var authenticatedCentralIDs: Set<UUID> = []
+    private var lastAcceptedStatusTimestamp: Date?
     private var pendingNotifications: [(data: Data, characteristicUUID: CBUUID)] = []
 
     private let primaryServiceCBUUID = CBUUID(nsuuid: BLEConstants.primaryServiceUUID)
@@ -73,6 +73,7 @@ private final class PeripheralBLEWorker: NSObject, @unchecked Sendable, CBPeriph
 
             if secretChanged || !isBeaconEnabled || sharedSecret == nil {
                 authenticatedCentralIDs.removeAll()
+                lastAcceptedStatusTimestamp = nil
                 pendingNotifications.removeAll()
             }
 
@@ -85,7 +86,10 @@ private final class PeripheralBLEWorker: NSObject, @unchecked Sendable, CBPeriph
         completion: @escaping @Sendable (Bool) -> Void
     ) {
         queue.async { [self] in
-            guard let sharedSecret,
+            guard let peripheralManager,
+                  peripheralManager.state == .poweredOn,
+                  encryptedCommandCharacteristic != nil,
+                  let sharedSecret,
                   !authenticatedCentralIDs.isEmpty,
                   let frame = try? CryptoEngine.encryptCodable(command, using: sharedSecret)
             else {
@@ -242,6 +246,8 @@ private final class PeripheralBLEWorker: NSObject, @unchecked Sendable, CBPeriph
         onEvent(.bluetoothAuthorizationChanged(CBPeripheralManager.authorization == .allowedAlways))
         if peripheral.state != .poweredOn {
             authenticatedCentralIDs.removeAll()
+            lastAcceptedStatusTimestamp = nil
+            pendingNotifications.removeAll()
         }
         syncServiceAndAdvertising()
     }
@@ -261,20 +267,13 @@ private final class PeripheralBLEWorker: NSObject, @unchecked Sendable, CBPeriph
     func peripheralManager(
         _ peripheral: CBPeripheralManager,
         central: CBCentral,
-        didSubscribeTo characteristic: CBCharacteristic
-    ) {
-        subscribedCentralIDs.insert(central.identifier)
-    }
-
-    func peripheralManager(
-        _ peripheral: CBPeripheralManager,
-        central: CBCentral,
         didUnsubscribeFrom characteristic: CBCharacteristic
     ) {
-        subscribedCentralIDs.remove(central.identifier)
         if authenticatedCentralIDs.remove(central.identifier) != nil {
             onEvent(.centralDisconnected(central.identifier))
             if authenticatedCentralIDs.isEmpty {
+                lastAcceptedStatusTimestamp = nil
+                pendingNotifications.removeAll()
                 syncServiceAndAdvertising()
             }
         }
@@ -296,18 +295,20 @@ private final class PeripheralBLEWorker: NSObject, @unchecked Sendable, CBPeriph
             return
         }
 
-        for request in requests {
-            guard let data = request.value else {
-                peripheral.respond(to: first, withResult: .invalidAttributeValueLength)
-                return
-            }
+        guard let writes = Self.reassembleWrites(from: requests) else {
+            peripheral.respond(to: first, withResult: .invalidAttributeValueLength)
+            return
+        }
 
-            if request.characteristic.uuid == authChallengeCBUUID {
-                guard let challenge = try? AuthChallenge.decodeBinary(data) else {
+        let now = Date()
+
+        for write in writes {
+            if write.characteristicUUID == authChallengeCBUUID {
+                guard let challenge = try? AuthChallenge.decodeBinary(write.data) else {
                     peripheral.respond(to: first, withResult: .invalidAttributeValueLength)
                     return
                 }
-                let skew = abs(Date().timeIntervalSince1970 - TimeInterval(challenge.timestamp))
+                let skew = abs(now.timeIntervalSince1970 - TimeInterval(challenge.timestamp))
                 guard skew <= BLEConstants.authTimestampToleranceSeconds,
                       let response = try? CryptoEngine.sign(challenge: challenge, sharedSecret: sharedSecret)
                 else {
@@ -315,61 +316,127 @@ private final class PeripheralBLEWorker: NSObject, @unchecked Sendable, CBPeriph
                     return
                 }
 
-                authenticatedCentralIDs.insert(request.central.identifier)
+                authenticatedCentralIDs.insert(write.central.identifier)
+                lastAcceptedStatusTimestamp = nil
                 peripheral.respond(to: first, withResult: .success)
                 enqueueNotification(data: response.signature, characteristicUUID: authChallengeCBUUID)
-                onEvent(.centralAuthenticated(request.central.identifier))
+                onEvent(.centralAuthenticated(write.central.identifier))
                 onEvent(.stateChanged(.centralAuthenticated))
                 return
             }
 
-            if !authenticatedCentralIDs.contains(request.central.identifier) {
-                let isSubscribedToCommands = encryptedCommandCharacteristic?.subscribedCentrals?.contains(
-                    where: { $0.identifier == request.central.identifier }
-                ) == true
+            let isAuthenticated = authenticatedCentralIDs.contains(write.central.identifier)
+            let isSubscribedToCommands = encryptedCommandCharacteristic?.subscribedCentrals?.contains(
+                where: { $0.identifier == write.central.identifier }
+            ) == true
 
-                if isSubscribedToCommands,
-                   request.characteristic.uuid == macStatusCBUUID,
-                   let payload = try? CryptoEngine.decryptCodable(
-                       MacStatusPayload.self,
-                       from: data,
-                       using: sharedSecret
-                   ) {
-                    authenticatedCentralIDs.insert(request.central.identifier)
-                    onEvent(.centralAuthenticated(request.central.identifier))
-                    onEvent(.stateChanged(.centralAuthenticated))
-                    onEvent(.receivedMacStatus(payload, at: Date()))
-                    continue
-                }
-
+            guard isAuthenticated || isSubscribedToCommands else {
                 peripheral.respond(to: first, withResult: .insufficientAuthentication)
                 return
             }
 
-            if request.characteristic.uuid == encryptedCommandCBUUID {
+            if write.characteristicUUID == encryptedCommandCBUUID {
                 guard let command = try? CryptoEngine.decryptCodable(
                     AirLatchCommand.self,
-                    from: data,
+                    from: write.data,
                     using: sharedSecret
                 ) else {
                     peripheral.respond(to: first, withResult: .unlikelyError)
                     return
                 }
-                onEvent(.receivedCommand(command, at: Date()))
-            } else if request.characteristic.uuid == macStatusCBUUID {
+
+                if !isAuthenticated {
+                    guard abs(now.timeIntervalSince(command.sentAt)) <= BLEConstants.authTimestampToleranceSeconds else {
+                        peripheral.respond(to: first, withResult: .insufficientAuthentication)
+                        return
+                    }
+                    authenticatedCentralIDs.insert(write.central.identifier)
+                    onEvent(.centralAuthenticated(write.central.identifier))
+                    onEvent(.stateChanged(.centralAuthenticated))
+                }
+
+                onEvent(.receivedCommand(command, at: now))
+            } else if write.characteristicUUID == macStatusCBUUID {
                 guard let payload = try? CryptoEngine.decryptCodable(
                     MacStatusPayload.self,
-                    from: data,
+                    from: write.data,
                     using: sharedSecret
                 ) else {
                     peripheral.respond(to: first, withResult: .unlikelyError)
                     return
                 }
-                onEvent(.receivedMacStatus(payload, at: Date()))
+
+                if !isAuthenticated {
+                    let isFresh = abs(now.timeIntervalSince(payload.timestamp)) <= BLEConstants.authTimestampToleranceSeconds
+                    let isMonotonic = lastAcceptedStatusTimestamp.map { payload.timestamp > $0 } ?? true
+                    guard isFresh && isMonotonic else {
+                        peripheral.respond(to: first, withResult: .insufficientAuthentication)
+                        return
+                    }
+                    authenticatedCentralIDs.insert(write.central.identifier)
+                    onEvent(.centralAuthenticated(write.central.identifier))
+                    onEvent(.stateChanged(.centralAuthenticated))
+                }
+
+                if lastAcceptedStatusTimestamp.map({ payload.timestamp > $0 }) ?? true {
+                    lastAcceptedStatusTimestamp = payload.timestamp
+                }
+                onEvent(.receivedMacStatus(payload, at: now))
             }
         }
 
         peripheral.respond(to: first, withResult: .success)
+    }
+
+    private static func reassembleWrites(
+        from requests: [CBATTRequest]
+    ) -> [(central: CBCentral, characteristicUUID: CBUUID, data: Data)]? {
+        struct ChunkGroup {
+            let central: CBCentral
+            let characteristicUUID: CBUUID
+            var chunks: [(offset: Int, data: Data)]
+        }
+
+        var groups: [ChunkGroup] = []
+        var indexByKey: [String: Int] = [:]
+
+        for request in requests {
+            guard let value = request.value, request.offset >= 0 else {
+                return nil
+            }
+            let key = "\(request.central.identifier.uuidString):\(request.characteristic.uuid.uuidString)"
+            if let idx = indexByKey[key] {
+                groups[idx].chunks.append((offset: request.offset, data: value))
+            } else {
+                indexByKey[key] = groups.count
+                groups.append(
+                    ChunkGroup(
+                        central: request.central,
+                        characteristicUUID: request.characteristic.uuid,
+                        chunks: [(offset: request.offset, data: value)]
+                    )
+                )
+            }
+        }
+
+        var results: [(central: CBCentral, characteristicUUID: CBUUID, data: Data)] = []
+        for group in groups {
+            let sorted = group.chunks.sorted { $0.offset < $1.offset }
+            guard let firstChunk = sorted.first, firstChunk.offset == 0 else {
+                return nil
+            }
+            var merged = Data()
+            for chunk in sorted {
+                guard chunk.offset == merged.count, merged.count + chunk.data.count <= 8192 else {
+                    return nil
+                }
+                merged.append(chunk.data)
+            }
+            results.append(
+                (central: group.central, characteristicUUID: group.characteristicUUID, data: merged)
+            )
+        }
+        return results
     }
 
     func peripheralManagerIsReady(toUpdateSubscribers peripheral: CBPeripheralManager) {
