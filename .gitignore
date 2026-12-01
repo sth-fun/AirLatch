@@ -25,6 +25,7 @@ build/
 
 # Local design docs, secrets & distribution artifacts
 DESIGN.md
+packaging/appstore/metadata.local.json
 __pycache__/
 *.py[cod]
 dist/
