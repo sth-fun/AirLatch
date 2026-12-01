@@ -10,6 +10,7 @@ Built with **Swift 6**, **SwiftUI**, **CoreBluetooth**, and **ChaCha20-Poly1305*
 
 [![CI](https://github.com/sth-fun/AirLatch/actions/workflows/ci.yml/badge.svg)](https://github.com/sth-fun/AirLatch/actions/workflows/ci.yml)
 [![Release](https://github.com/sth-fun/AirLatch/actions/workflows/release.yml/badge.svg)](https://github.com/sth-fun/AirLatch/releases)
+[![App Store](https://img.shields.io/badge/App_Store-iOS_17%2B-0D96F6.svg)](https://apps.apple.com/app/airlatch/id6840903618)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981.svg)](LICENSE)
 [![Platform: macOS 14+ & iOS 17+](https://img.shields.io/badge/Platform-macOS_14%2B_%7C_iOS_17%2B-0F172A.svg)](https://github.com/sth-fun/AirLatch/releases)
 [![Stack: Swift 6 · SwiftUI · CoreBluetooth](https://img.shields.io/badge/Stack-Swift_6_%C2%B7_SwiftUI_%C2%B7_BLE-0284C7.svg)](docs/architecture.md)
@@ -66,7 +67,11 @@ Verify the download checksum in Terminal:
 shasum -a 256 AirLatch-v*-macos.dmg
 ```
 
-### iOS Companion (`AirLatchiOS`, iOS 17.0+) & Building from Source
+### iOS Companion (`AirLatchiOS`, iOS 17.0+)
+
+[**Download AirLatch on the App Store**](https://apps.apple.com/app/airlatch/id6840903618) on your iPhone, then install `AirLatchMac` above on your Mac to pair via QR code.
+
+### Building from Source
 
 Requires **Xcode 16+ / Swift 6** on macOS:
 

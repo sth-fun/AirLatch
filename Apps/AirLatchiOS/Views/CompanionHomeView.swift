@@ -8,6 +8,9 @@ import UIKit
 /// Pixel-faithful iOS companion console matching the Apple hardware proximity aura prototype
 /// without iOS NavigationStack Liquid Glass toolbar distortion.
 struct CompanionHomeView: View {
+    private static let macDownloadURLString = "https://airlatch.sthfun.app"
+    private static let macDownloadDisplayHost = "airlatch.sthfun.app"
+
     @Bindable var controller: CompanionController
 
     @Environment(\.colorScheme) private var colorScheme
@@ -17,6 +20,8 @@ struct CompanionHomeView: View {
     @State private var isBeaconAnimating = false
     @State private var lockTapPulse = 0
     @State private var unlockTapPulse = 0
+    @State private var didCopyMacLink = false
+    @State private var copyFeedbackTask: Task<Void, Never>?
 
     var body: some View {
         let palette = AirLatchIOSPalette(colorScheme: colorScheme)
@@ -145,6 +150,8 @@ struct CompanionHomeView: View {
                 .padding(24)
                 .airLatchIOSCard()
 
+                macCompanionGuideCard(palette: palette)
+
                 VStack(alignment: .leading, spacing: 10) {
                     Text("MANUAL PAIRING LINK")
                         .font(.system(size: 11, weight: .semibold))
@@ -188,6 +195,101 @@ struct CompanionHomeView: View {
             .padding(.horizontal, 16)
             .padding(.top, 8)
             .padding(.bottom, 24)
+        }
+        .onDisappear {
+            copyFeedbackTask?.cancel()
+            copyFeedbackTask = nil
+            didCopyMacLink = false
+        }
+    }
+
+    private func macCompanionGuideCard(palette: AirLatchIOSPalette) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(palette.controlBackground)
+                    Image(systemName: "laptopcomputer")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(palette.text)
+                }
+                .frame(width: 34, height: 34)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Need the Mac App?")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(palette.text)
+
+                    Text("Free & open source · macOS 14+")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(palette.muted)
+                }
+            }
+
+            Text("Open this link on your Mac to install AirLatch, then go to Settings → Devices to scan the pairing QR code.")
+                .font(.system(size: 12.5))
+                .foregroundStyle(palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: 8) {
+                Image(systemName: "globe")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(palette.emeraldText)
+
+                Text(Self.macDownloadDisplayHost)
+                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(palette.text)
+                    .textSelection(.enabled)
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(
+                palette.controlBackground,
+                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(palette.hairline, lineWidth: 1)
+            )
+
+            HStack(spacing: 8) {
+                Button {
+                    copyMacDownloadLink()
+                } label: {
+                    Label(
+                        didCopyMacLink ? "Copied" : "Copy Link",
+                        systemImage: didCopyMacLink ? "checkmark" : "doc.on.doc"
+                    )
+                }
+                .buttonStyle(AirLatchIOSButtonStyle(variant: .neutral, compact: true))
+                .sensoryFeedback(.success, trigger: didCopyMacLink)
+
+                if let macDownloadURL = URL(string: Self.macDownloadURLString) {
+                    ShareLink(
+                        item: macDownloadURL,
+                        subject: Text("AirLatch for macOS"),
+                        message: Text("Install AirLatch on your Mac to pair with your iPhone.")
+                    ) {
+                        Label("Send to Mac", systemImage: "square.and.arrow.up")
+                    }
+                    .buttonStyle(AirLatchIOSButtonStyle(variant: .neutral, compact: true))
+                }
+            }
+        }
+        .padding(16)
+        .airLatchIOSCard()
+    }
+
+    private func copyMacDownloadLink() {
+        UIPasteboard.general.string = Self.macDownloadURLString
+        didCopyMacLink = true
+        copyFeedbackTask?.cancel()
+        copyFeedbackTask = Task {
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            didCopyMacLink = false
         }
     }
 
@@ -518,6 +620,8 @@ struct CompanionHomeView: View {
         Text(text)
             .font(.system(size: 12.5))
             .foregroundStyle(color)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
             .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
