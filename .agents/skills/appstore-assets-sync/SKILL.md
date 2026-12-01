@@ -9,7 +9,7 @@ description: >-
 
 # App Store Connect Assets Sync Runbook
 
-Use this project-level skill to validate, upload, reorder, and verify localized iOS App Store screenshots (`iphone-6.9` -> `APP_IPHONE_67`, `iphone-6.3` -> `APP_IPHONE_61`, `iphone-6.5` -> `APP_IPHONE_65`) via the App Store Connect REST API without storing private keys on the local machine.
+Use this project-level skill to validate, upload, reorder, and verify localized iOS App Store screenshots aligned with App Store Connect website categories (`iphone-medium` for `iPhone with Dynamic Island (medium display)` -> `APP_IPHONE_61`, `ipad-13` for `iPad 13" display` -> `APP_IPAD_PRO_3GEN_129`) via the App Store Connect REST API without storing private keys on the local machine.
 
 Always use `zsh` on macOS, use `/opt/homebrew/bin/python3` for Python commands, set proxy environment variables when needed for GitHub CLI commands, and anchor working commands at the `AirLatch` repository root.
 
@@ -48,7 +48,7 @@ Run offline validation against `packaging/appstore/screenshots/<locale>/<display
 This checks:
 - Directory structure matches `<assets-dir>/<locale>/<display-folder>/*.png`
 - Every PNG is opaque RGB/grayscale (no RGBA alpha channel or `tRNS` chunk)
-- Dimensions match App Store requirements (`iphone-6.9` `1320x2868`, `iphone-6.3` `1206x2622`, `iphone-6.5` `1284x2778`)
+- Dimensions match App Store Connect category requirements (`iphone-medium` `1206x2622` / `1179x2556`, `ipad-13` `2064x2752` / `2048x2732`)
 - Set size is between `1` and `10` screenshots
 
 ### 2. Preflight Git Sync, Organization Secrets & Workflow Availability
@@ -78,17 +78,17 @@ If any required secret is missing, stop and instruct the user which secret(s) to
 
 ### 3. Trigger `dry-run` First, Review Diff, Then `apply`
 
-1. Always run `dry-run` first (defaulting to `iphone-6.9` unless `all` or another supported choice is explicitly requested — note Apple automatically scales `iphone-6.9` screenshots down for smaller iPhone slots when `iphone-6.3` is omitted):
+1. Always run `dry-run` first (defaulting to `iphone-medium`, which matches App Store Connect's default `iPhone with Dynamic Island (medium display)` / `APP_IPHONE_61` tab; optionally pass `-f delete_display_types=APP_IPHONE_67` to clean up obsolete sets):
 
 ```zsh
 gh workflow run sync-appstore-assets.yml \
   -f version="<version>" \
   -f mode=dry-run \
-  -f display_types=iphone-6.9 \
+  -f display_types=iphone-medium \
   -f locales=all
 ```
 
-2. Watch the `dry-run` run to completion and inspect its planned diff (`[CREATE_SET]`, `[KEEP]`, `[UPLOAD]`, `[DELETE]`, `[REORDER]`, `[UNCHANGED]`):
+2. Watch the `dry-run` run to completion and inspect its planned diff (`[CREATE_SET]`, `[KEEP]`, `[UPLOAD]`, `[DELETE]`, `[DELETE_SET]`, `[REORDER]`, `[UNCHANGED]`):
 
 ```zsh
 gh run list --workflow sync-appstore-assets.yml --limit 3
@@ -102,7 +102,7 @@ gh run view <dry-run-id> --log
 gh workflow run sync-appstore-assets.yml \
   -f version="<version>" \
   -f mode=apply \
-  -f display_types=iphone-6.9 \
+  -f display_types=iphone-medium \
   -f locales=all
 ```
 
@@ -118,6 +118,7 @@ gh run view <apply-run-id> --log
 
 Confirm:
 - Every synced `(locale, displayType)` prints `[VERIFY] <locale> <displayType>: OK (<N> screenshots, all COMPLETE)`.
+- Any removed obsolete displayType prints `[VERIFY] <locale> <displayType>: DELETED`.
 - The job ends with `Screenshot sync and read-back verification succeeded with zero mismatches.`
 
 Report a concise summary to the user listing the synced version, locales, display types, and GitHub Actions run URL.
@@ -128,5 +129,5 @@ Report a concise summary to the user listing the synced version, locales, displa
 
 - **Missing locale on App Store Connect**: `asc_sync_assets.py` refuses cleanly if a local screenshot locale is missing from `appStoreVersionLocalizations`. Run `/appstore-metadata-sync <version>` first so all target version localizations exist.
 - **`IMAGE_ALPHA_NOT_ALLOWED`**: Re-generate screenshots with `scripts/generate-showcase-assets.swift` (which flattens onto an opaque sRGB canvas) or strip alpha channels before committing.
-- **Display type rejection (`APP_IPHONE_61` vs `APP_IPHONE_67`)**: Apple accepts `1320x2868` screenshots via `APP_IPHONE_67` (`iphone-6.9`) and auto-scales smaller iPhone sizes when smaller sets are omitted. Use `display_types=iphone-6.9` if a specific older store slot rejects `iphone-6.3`.
+- **Display category mapping**: `iphone-medium` uploads native `1206x2622` assets directly to App Store Connect's `iPhone with Dynamic Island (medium display)` (`APP_IPHONE_61`) tab, and `ipad-13` maps to `iPad 13" display` (`APP_IPAD_PRO_3GEN_129`, `2064x2752` / `2048x2732`). If an obsolete set (such as `APP_IPHONE_67`) was previously uploaded, pass `-f delete_display_types=APP_IPHONE_67` to remove it cleanly alongside syncing.
 - **HTTP `403` on API calls**: Verify `ASC_APP_MANAGER_KEY_ID` and `ASC_APP_MANAGER_PRIVATE_KEY_BASE64` belong to an App Store Connect API key with the **App Manager** (or **Admin**) role.

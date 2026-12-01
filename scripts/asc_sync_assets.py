@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import os
+import re
 import struct
 import sys
 import time
@@ -36,26 +37,22 @@ DEFAULT_BUNDLE_ID = "app.sthfun.airlatch.ios"
 DEFAULT_ASSETS_DIR = "packaging/appstore/screenshots"
 MAX_SCREENSHOTS_PER_SET = 10
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+DISPLAY_TYPE_ENUM_RE = re.compile(r"^[A-Z0-9_]+$")
 
-# App Store Connect API ScreenshotDisplayType enum values for current iPhone sizes:
-# - 6.9" (1320x2868 / 1290x2796) uses APP_IPHONE_67
-# - 6.3" (1206x2622 / 1179x2556) uses APP_IPHONE_61
-# - 6.5" (1284x2778 / 1242x2688) uses APP_IPHONE_65
+# App Store Connect website screenshot tabs -> API ScreenshotDisplayType enum values:
+# - iPhone with Dynamic Island (medium display) (6.1" or 6.3"): APP_IPHONE_61
+# - iPad 13" display: APP_IPAD_PRO_3GEN_129
 DISPLAY_TYPE_MAP: dict[str, tuple[str, set[tuple[int, int]]]] = {
-    "iphone-6.9": (
-        "APP_IPHONE_67",
-        {(1320, 2868), (2868, 1320), (1290, 2796), (2796, 1290)},
-    ),
-    "iphone-6.3": (
+    "iphone-medium": (
         "APP_IPHONE_61",
         {(1206, 2622), (2622, 1206), (1179, 2556), (2556, 1179)},
     ),
-    "iphone-6.5": (
-        "APP_IPHONE_65",
-        {(1284, 2778), (2778, 1284), (1242, 2688), (2688, 1242)},
+    "ipad-13": (
+        "APP_IPAD_PRO_3GEN_129",
+        {(2064, 2752), (2752, 2064), (2048, 2732), (2732, 2048)},
     ),
 }
-DISPLAY_FOLDER_ORDER = ("iphone-6.9", "iphone-6.3", "iphone-6.5")
+DISPLAY_FOLDER_ORDER = ("iphone-medium", "ipad-13")
 
 
 @dataclass(frozen=True)
@@ -152,10 +149,31 @@ def _parse_filter_tokens(raw: str | None) -> list[str]:
     return tokens
 
 
+def parse_delete_display_types(raw: str | None) -> list[str]:
+    """Parse and validate optional comma-separated ASC displayType enums to remove."""
+    cleaned = str(raw or "").strip()
+    if not cleaned:
+        return []
+    result: list[str] = []
+    seen: set[str] = set()
+    for part in cleaned.split(","):
+        token = part.strip()
+        if not token:
+            raise SyncError(f"Invalid empty token in delete_display_types: {raw!r}.")
+        if not DISPLAY_TYPE_ENUM_RE.fullmatch(token):
+            raise SyncError(
+                f"Invalid ASC ScreenshotDisplayType enum token {token!r}; expected [A-Z0-9_]+."
+            )
+        if token not in seen:
+            seen.add(token)
+            result.append(token)
+    return result
+
+
 def discover_screenshot_plan(
     assets_dir: str | Path = DEFAULT_ASSETS_DIR,
     locales_filter: str = "all",
-    display_types_filter: str = "iphone-6.9",
+    display_types_filter: str = "iphone-medium",
 ) -> list[ScreenshotSetPlan]:
     """Scan <assets_dir>/<locale>/<display_folder>/*.png and validate dimensions and PNG rules."""
     root = Path(assets_dir)
@@ -482,8 +500,22 @@ def sync_assets(
     sleep_fn: SleepFn = time.sleep,
     poll_timeout_seconds: float = 180.0,
     poll_interval_seconds: float = 2.0,
+    delete_display_types: tuple[str, ...] | list[str] = (),
 ) -> dict[str, Any]:
     """Plan, optionally upload/sync, and verify iOS screenshots in App Store Connect."""
+    delete_list = [d.strip() for d in delete_display_types if d and d.strip()]
+    for dtype in delete_list:
+        if not DISPLAY_TYPE_ENUM_RE.fullmatch(dtype):
+            raise SyncError(
+                f"Invalid ASC ScreenshotDisplayType enum token {dtype!r}; expected [A-Z0-9_]+."
+            )
+    planned_display_types = {entry.display_type for entry in plan}
+    overlap = sorted(planned_display_types & set(delete_list))
+    if overlap:
+        raise SyncError(
+            f"Cannot delete displayType(s) already in sync plan: {', '.join(overlap)}."
+        )
+
     normalized_version = normalize_version(version)
     app_item = _resolve_app(client, {"appStoreId": app_id, "bundleId": bundle_id})
     resolved_app_id = str(app_item["id"])
@@ -514,6 +546,7 @@ def sync_assets(
 
     planned_ops = 0
     synced_sets: list[tuple[ScreenshotSetPlan, str]] = []
+    deleted_sets: list[tuple[str, str, str]] = []
 
     for entry in plan:
         loc_id = str(remote_ver_locs[entry.locale]["id"])
@@ -635,6 +668,30 @@ def sync_assets(
         )
         synced_sets.append((entry, set_id))
 
+    if delete_list:
+        target_locales = list(dict.fromkeys(entry.locale for entry in plan))
+        for locale in target_locales:
+            loc_id = str(remote_ver_locs[locale]["id"])
+            remote_sets = _index_sets_by_display_type(
+                client.get_all(f"/appStoreVersionLocalizations/{loc_id}/appScreenshotSets?limit=50")
+            )
+            for dtype in delete_list:
+                del_set = remote_sets.get(dtype)
+                if del_set is None:
+                    continue
+                del_set_id = str(del_set["id"])
+                del_items = client.get_all(f"/appScreenshotSets/{del_set_id}/appScreenshots?limit=50")
+                planned_ops += 1
+                print(
+                    f"[DELETE_SET] {locale} {dtype} ({len(del_items)} screenshots, id={del_set_id})"
+                )
+                if not apply:
+                    continue
+                for item in del_items:
+                    client.request("DELETE", f"/appScreenshots/{item['id']}")
+                client.request("DELETE", f"/appScreenshotSets/{del_set_id}")
+                deleted_sets.append((locale, loc_id, dtype))
+
     if not apply:
         print(f"Dry run complete: {planned_ops} operation(s) planned. No remote writes performed.")
         return {"applied": False, "planned_ops": planned_ops, "verified": False}
@@ -680,6 +737,16 @@ def sync_assets(
         else:
             print(f"[VERIFY] {entry.locale} {entry.display_type}: MISMATCH")
 
+    for locale, loc_id, dtype in deleted_sets:
+        remaining_sets = _index_sets_by_display_type(
+            client.get_all(f"/appStoreVersionLocalizations/{loc_id}/appScreenshotSets?limit=50")
+        )
+        if dtype in remaining_sets:
+            mismatches.append(f"{locale} {dtype}: screenshot set still exists after deletion")
+            print(f"[VERIFY] {locale} {dtype}: MISMATCH")
+        else:
+            print(f"[VERIFY] {locale} {dtype}: DELETED")
+
     if mismatches:
         raise SyncError(
             "Post-sync screenshot read-back verification failed:\n- " + "\n- ".join(mismatches)
@@ -711,8 +778,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--display-types",
-        default="iphone-6.9",
-        help="Comma-separated display folders (iphone-6.9, iphone-6.3, iphone-6.5) or 'all' (default: iphone-6.9).",
+        default="iphone-medium",
+        help="Comma-separated display folders (iphone-medium, ipad-13) or 'all' (default: iphone-medium).",
+    )
+    parser.add_argument(
+        "--delete-display-types",
+        default="",
+        help="Optional comma-separated obsolete ASC ScreenshotDisplayType enums to remove (e.g. APP_IPHONE_67).",
     )
     parser.add_argument(
         "--app-id",
@@ -754,6 +826,7 @@ def main(argv: list[str] | None = None) -> int:
             locales_filter=args.locales,
             display_types_filter=args.display_types,
         )
+        delete_types = parse_delete_display_types(args.delete_display_types)
 
         if args.validate_only:
             total_files = sum(len(s.assets) for s in plan)
@@ -779,6 +852,7 @@ def main(argv: list[str] | None = None) -> int:
             app_id=args.app_id,
             bundle_id=args.bundle_id,
             apply=bool(args.apply),
+            delete_display_types=delete_types,
         )
         return 0
     except SyncError as exc:

@@ -16,18 +16,23 @@ on:
           - dry-run
           - apply
       display_types:
-        description: "Screenshot display sizes to sync"
+        description: "Screenshot display categories matching App Store Connect tabs"
         required: true
         type: choice
-        default: iphone-6.9
+        default: iphone-medium
         options:
-          - iphone-6.9
+          - iphone-medium
           - all
-          - iphone-6.3
+          - ipad-13
       locales:
         description: "Comma-separated locales or 'all' (default: all)"
         required: false
         default: all
+        type: string
+      delete_display_types:
+        description: "Optional comma-separated obsolete ASC displayType enums to delete (e.g. APP_IPHONE_67)"
+        required: false
+        default: ""
         type: string
 
 permissions:
@@ -52,6 +57,7 @@ jobs:
           SYNC_MODE: ${{ inputs.mode }}
           DISPLAY_TYPES: ${{ inputs.display_types }}
           LOCALES: ${{ inputs.locales }}
+          DELETE_DISPLAY_TYPES: ${{ inputs.delete_display_types }}
           ASC_APP_MANAGER_ISSUER_ID: ${{ secrets.ASC_APP_MANAGER_ISSUER_ID || secrets.ASC_ISSUER_ID }}
           ASC_APP_MANAGER_KEY_ID: ${{ secrets.ASC_APP_MANAGER_KEY_ID }}
           ASC_APP_MANAGER_PRIVATE_KEY_BASE64: ${{ secrets.ASC_APP_MANAGER_PRIVATE_KEY_BASE64 }}
@@ -70,12 +76,17 @@ jobs:
               ;;
           esac
           case "$DISPLAY_TYPES" in
-            iphone-6.9|all|iphone-6.3) ;;
+            iphone-medium|all|ipad-13) ;;
             *)
               echo "ERROR: Unsupported display_types '$DISPLAY_TYPES'." >&2
               exit 1
               ;;
           esac
+          TRIMMED_DELETE_TYPES="$(printf '%s' "${DELETE_DISPLAY_TYPES:-}" | tr -d '[:space:]')"
+          if [ -n "$TRIMMED_DELETE_TYPES" ] && [[ ! "$TRIMMED_DELETE_TYPES" =~ ^[A-Z0-9_,]+$ ]]; then
+            echo "ERROR: Invalid delete_display_types '$DELETE_DISPLAY_TYPES'. Expected comma-separated ASC enum tokens like APP_IPHONE_67." >&2
+            exit 1
+          fi
           if [ -z "${ASC_APP_MANAGER_ISSUER_ID// }" ] || [ -z "${ASC_APP_MANAGER_KEY_ID// }" ] || [ -z "${ASC_APP_MANAGER_PRIVATE_KEY_BASE64// }" ]; then
             echo "ERROR: Missing App Store Connect App Manager credentials." >&2
             echo "Configure ASC_ISSUER_ID, ASC_APP_MANAGER_KEY_ID, and ASC_APP_MANAGER_PRIVATE_KEY_BASE64." >&2
@@ -89,6 +100,7 @@ jobs:
           SYNC_MODE: ${{ inputs.mode }}
           DISPLAY_TYPES: ${{ inputs.display_types }}
           LOCALES: ${{ inputs.locales }}
+          DELETE_DISPLAY_TYPES: ${{ inputs.delete_display_types }}
           ASC_APP_MANAGER_ISSUER_ID: ${{ secrets.ASC_APP_MANAGER_ISSUER_ID || secrets.ASC_ISSUER_ID }}
           ASC_APP_MANAGER_KEY_ID: ${{ secrets.ASC_APP_MANAGER_KEY_ID }}
           ASC_APP_MANAGER_PRIVATE_KEY_BASE64: ${{ secrets.ASC_APP_MANAGER_PRIVATE_KEY_BASE64 }}
@@ -99,9 +111,15 @@ jobs:
           if [ -z "${RESOLVED_LOCALES// }" ]; then
             RESOLVED_LOCALES="all"
           fi
+          TRIMMED_DELETE_TYPES="$(printf '%s' "${DELETE_DISPLAY_TYPES:-}" | tr -d '[:space:]')"
+          EXTRA_ARGS=()
+          if [ -n "$TRIMMED_DELETE_TYPES" ]; then
+            EXTRA_ARGS+=(--delete-display-types "$TRIMMED_DELETE_TYPES")
+          fi
           python3 scripts/asc_sync_assets.py \
             --version "$TARGET_VERSION" \
             --assets-dir packaging/appstore/screenshots \
             --display-types "$DISPLAY_TYPES" \
             --locales "$RESOLVED_LOCALES" \
+            "${EXTRA_ARGS[@]}" \
             "--${SYNC_MODE}"

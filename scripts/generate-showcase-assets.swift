@@ -1443,8 +1443,7 @@ func run() async throws {
     ]
 
     let posterTargets: [(folder: String, width: Int, height: Int)] = [
-        ("iphone-6.9", 1320, 2868),
-        ("iphone-6.3", 1206, 2622),
+        ("iphone-medium", 1206, 2622),
     ]
 
     var specs: [RenderSpec] = []

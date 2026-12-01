@@ -51,6 +51,7 @@ class FakeASCAssetsClient:
     def __init__(
         self,
         seed_en_count: int = 2,
+        seed_legacy_67: bool = False,
         fail_processing: bool = False,
         tamper_readback_checksum: bool = False,
         missing_locales: set[str] | None = None,
@@ -86,9 +87,9 @@ class FakeASCAssetsClient:
         if seed_en_count > 0:
             self.sets_by_loc["vloc-en"].append(
                 {
-                    "id": "set-en-67",
+                    "id": "set-en-61",
                     "type": "appScreenshotSets",
-                    "attributes": {"screenshotDisplayType": "APP_IPHONE_67"},
+                    "attributes": {"screenshotDisplayType": "APP_IPHONE_61"},
                 }
             )
             seeded: list[dict[str, Any]] = []
@@ -104,8 +105,37 @@ class FakeASCAssetsClient:
                         },
                     }
                 )
-            self.screenshots_by_set["set-en-67"] = seeded
+            self.screenshots_by_set["set-en-61"] = seeded
             self.max_observed_set_size = max(self.max_observed_set_size, len(seeded))
+
+        if seed_legacy_67:
+            self.sets_by_loc["vloc-en"].append(
+                {
+                    "id": "set-en-67",
+                    "type": "appScreenshotSets",
+                    "attributes": {"screenshotDisplayType": "APP_IPHONE_67"},
+                }
+            )
+            self.screenshots_by_set["set-en-67"] = [
+                {
+                    "id": "legacy-0",
+                    "type": "appScreenshots",
+                    "attributes": {
+                        "fileName": "legacy-00.png",
+                        "sourceFileChecksum": "a" * 32,
+                        "assetDeliveryState": {"state": "COMPLETE", "errors": []},
+                    },
+                },
+                {
+                    "id": "legacy-1",
+                    "type": "appScreenshots",
+                    "attributes": {
+                        "fileName": "legacy-01.png",
+                        "sourceFileChecksum": "b" * 32,
+                        "assetDeliveryState": {"state": "COMPLETE", "errors": []},
+                    },
+                },
+            ]
 
     def record_chunk(
         self, method: str, url: str, data: bytes, headers: dict[str, str]
@@ -271,6 +301,19 @@ class FakeASCAssetsClient:
             self.screenshots_by_set[set_id].remove(item)
             return {}
 
+        if verb == "DELETE" and path_or_url.startswith("/appScreenshotSets/"):
+            set_id = path_or_url.split("/")[2]
+            removed = False
+            for sets in self.sets_by_loc.values():
+                for s in list(sets):
+                    if s["id"] == set_id:
+                        sets.remove(s)
+                        removed = True
+                        break
+            assert removed, f"Unknown screenshot set id: {set_id}"
+            self.screenshots_by_set.pop(set_id, None)
+            return {}
+
         if verb == "PATCH" and path_or_url.endswith("/relationships/appScreenshots"):
             assert payload is not None
             set_id = path_or_url.split("/")[2]
@@ -287,16 +330,16 @@ class FakeASCAssetsClient:
 
 def _write_sample_tree(root: Path, files_per_set: int = 2) -> None:
     for locale in ("en-US", "zh-Hant"):
-        dir_69 = root / locale / "iphone-6.9"
-        dir_63 = root / locale / "iphone-6.3"
-        dir_69.mkdir(parents=True, exist_ok=True)
-        dir_63.mkdir(parents=True, exist_ok=True)
+        dir_medium = root / locale / "iphone-medium"
+        dir_ipad = root / locale / "ipad-13"
+        dir_medium.mkdir(parents=True, exist_ok=True)
+        dir_ipad.mkdir(parents=True, exist_ok=True)
         for idx in range(1, files_per_set + 1):
-            (dir_69 / f"0{idx}-screen.png").write_bytes(
-                _make_png(1320, 2868, payload=f"{locale}-69-{idx}".encode("utf-8"))
+            (dir_medium / f"0{idx}-screen.png").write_bytes(
+                _make_png(1206, 2622, payload=f"{locale}-medium-{idx}".encode("utf-8"))
             )
-            (dir_63 / f"0{idx}-screen.png").write_bytes(
-                _make_png(1206, 2622, payload=f"{locale}-63-{idx}".encode("utf-8"))
+            (dir_ipad / f"0{idx}-screen.png").write_bytes(
+                _make_png(2064, 2752, payload=f"{locale}-ipad-{idx}".encode("utf-8"))
             )
 
 
@@ -318,21 +361,21 @@ class ASCSyncAssetsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp = Path(tmpdir)
             good_path = tmp / "ok.png"
-            good_bytes = _make_png(1320, 2868, color_type=2)
+            good_bytes = _make_png(1206, 2622, color_type=2)
             good_path.write_bytes(good_bytes)
             info = assets.inspect_png(good_path)
-            self.assertEqual((info.width, info.height), (1320, 2868))
+            self.assertEqual((info.width, info.height), (1206, 2622))
             self.assertEqual(info.file_size, len(good_bytes))
             self.assertEqual(info.md5_hex, hashlib.md5(good_bytes).hexdigest())
 
             rgba_path = tmp / "rgba.png"
-            rgba_path.write_bytes(_make_png(1320, 2868, color_type=6))
+            rgba_path.write_bytes(_make_png(1206, 2622, color_type=6))
             with self.assertRaises(SyncError) as rgba_err:
                 assets.inspect_png(rgba_path)
             self.assertIn("alpha channel", str(rgba_err.exception))
 
             trns_path = tmp / "trns.png"
-            trns_path.write_bytes(_make_png(1320, 2868, color_type=3, with_trns=True))
+            trns_path.write_bytes(_make_png(1206, 2622, color_type=3, with_trns=True))
             with self.assertRaises(SyncError) as trns_err:
                 assets.inspect_png(trns_path)
             self.assertIn("tRNS", str(trns_err.exception))
@@ -347,33 +390,33 @@ class ASCSyncAssetsTests(unittest.TestCase):
             self.assertEqual(
                 [(p.locale, p.display_type) for p in plan_all],
                 [
-                    ("en-US", "APP_IPHONE_67"),
                     ("en-US", "APP_IPHONE_61"),
-                    ("zh-Hant", "APP_IPHONE_67"),
+                    ("en-US", "APP_IPAD_PRO_3GEN_129"),
                     ("zh-Hant", "APP_IPHONE_61"),
+                    ("zh-Hant", "APP_IPAD_PRO_3GEN_129"),
                 ],
             )
 
             plan_filtered = assets.discover_screenshot_plan(
-                root, locales_filter="zh-Hant", display_types_filter="iphone-6.3"
+                root, locales_filter="zh-Hant", display_types_filter="iphone-medium"
             )
             self.assertEqual(len(plan_filtered), 1)
             self.assertEqual(plan_filtered[0].display_type, "APP_IPHONE_61")
 
-            # Wrong dimensions inside iphone-6.9 fails cleanly
-            (root / "en-US" / "iphone-6.9" / "99-bad.png").write_bytes(_make_png(100, 100))
+            # Wrong dimensions inside iphone-medium fails cleanly
+            (root / "en-US" / "iphone-medium" / "99-bad.png").write_bytes(_make_png(100, 100))
             with self.assertRaises(SyncError) as dim_err:
-                assets.discover_screenshot_plan(root, locales_filter="en-US", display_types_filter="iphone-6.9")
-            self.assertIn("does not match iphone-6.9", str(dim_err.exception))
-            (root / "en-US" / "iphone-6.9" / "99-bad.png").unlink()
+                assets.discover_screenshot_plan(root, locales_filter="en-US", display_types_filter="iphone-medium")
+            self.assertIn("does not match iphone-medium", str(dim_err.exception))
+            (root / "en-US" / "iphone-medium" / "99-bad.png").unlink()
 
             # Exceeding 10 screenshots fails cleanly
             for extra in range(3, 12):
-                (root / "en-US" / "iphone-6.9" / f"{extra:02d}-extra.png").write_bytes(
-                    _make_png(1320, 2868)
+                (root / "en-US" / "iphone-medium" / f"{extra:02d}-extra.png").write_bytes(
+                    _make_png(1206, 2622)
                 )
             with self.assertRaises(SyncError) as cap_err:
-                assets.discover_screenshot_plan(root, locales_filter="en-US", display_types_filter="iphone-6.9")
+                assets.discover_screenshot_plan(root, locales_filter="en-US", display_types_filter="iphone-medium")
             self.assertIn("exceed App Store limit of 10", str(cap_err.exception))
 
     def test_sync_dry_run_apply_idempotency_and_readback_verification(self) -> None:
@@ -381,7 +424,7 @@ class ASCSyncAssetsTests(unittest.TestCase):
             root = Path(tmpdir)
             _write_sample_tree(root, files_per_set=2)
             plan = assets.discover_screenshot_plan(
-                root, locales_filter="all", display_types_filter="iphone-6.9"
+                root, locales_filter="all", display_types_filter="iphone-medium"
             )
 
             client = FakeASCAssetsClient(seed_en_count=2)
@@ -398,8 +441,8 @@ class ASCSyncAssetsTests(unittest.TestCase):
             self.assertFalse(dry_res["applied"])
             self.assertEqual(len(client.writes), 0)
             self.assertEqual(len(client.uploaded_chunks), 0)
-            self.assertIn("[CREATE_SET] zh-Hant APP_IPHONE_67", dry_buf.getvalue())
-            self.assertIn("[DELETE] en-US APP_IPHONE_67 stale-00.png", dry_buf.getvalue())
+            self.assertIn("[CREATE_SET] zh-Hant APP_IPHONE_61", dry_buf.getvalue())
+            self.assertIn("[DELETE] en-US APP_IPHONE_61 stale-00.png", dry_buf.getvalue())
 
             apply_buf = io.StringIO()
             with redirect_stdout(apply_buf):
@@ -419,8 +462,8 @@ class ASCSyncAssetsTests(unittest.TestCase):
                 self.assertEqual(len(chunks), 2)
                 self.assertEqual(chunks[0][3]["X-Apple-Upload"], "chunk-1")
                 self.assertEqual(chunks[1][3]["X-Apple-Upload"], "chunk-2")
-            self.assertIn("[VERIFY] en-US APP_IPHONE_67: OK (2 screenshots, all COMPLETE)", apply_buf.getvalue())
-            self.assertIn("[VERIFY] zh-Hant APP_IPHONE_67: OK (2 screenshots, all COMPLETE)", apply_buf.getvalue())
+            self.assertIn("[VERIFY] en-US APP_IPHONE_61: OK (2 screenshots, all COMPLETE)", apply_buf.getvalue())
+            self.assertIn("[VERIFY] zh-Hant APP_IPHONE_61: OK (2 screenshots, all COMPLETE)", apply_buf.getvalue())
 
             # Second apply must be completely idempotent (0 writes).
             client.writes.clear()
@@ -438,15 +481,15 @@ class ASCSyncAssetsTests(unittest.TestCase):
             self.assertEqual(idem_res["planned_ops"], 0)
             self.assertEqual(len(client.writes), 0)
             self.assertEqual(len(client.uploaded_chunks), 0)
-            self.assertIn("[UNCHANGED] en-US APP_IPHONE_67", idem_buf.getvalue())
-            self.assertIn("[UNCHANGED] zh-Hant APP_IPHONE_67", idem_buf.getvalue())
+            self.assertIn("[UNCHANGED] en-US APP_IPHONE_61", idem_buf.getvalue())
+            self.assertIn("[UNCHANGED] zh-Hant APP_IPHONE_61", idem_buf.getvalue())
 
     def test_pre_deletes_obsolete_screenshots_when_combined_total_exceeds_ten(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
             _write_sample_tree(root, files_per_set=5)
             plan = assets.discover_screenshot_plan(
-                root, locales_filter="en-US", display_types_filter="iphone-6.9"
+                root, locales_filter="en-US", display_types_filter="iphone-medium"
             )
             client = FakeASCAssetsClient(seed_en_count=10)
             with redirect_stdout(io.StringIO()):
@@ -460,14 +503,14 @@ class ASCSyncAssetsTests(unittest.TestCase):
                     poll_interval_seconds=0.0,
                 )
             self.assertLessEqual(client.max_observed_set_size, 10)
-            self.assertEqual(len(client.screenshots_by_set["set-en-67"]), 5)
+            self.assertEqual(len(client.screenshots_by_set["set-en-61"]), 5)
 
     def test_missing_locale_and_processing_or_readback_failures_fail_cleanly(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
             _write_sample_tree(root, files_per_set=1)
             plan = assets.discover_screenshot_plan(
-                root, locales_filter="zh-Hant", display_types_filter="iphone-6.9"
+                root, locales_filter="zh-Hant", display_types_filter="iphone-medium"
             )
 
             missing_loc_client = FakeASCAssetsClient(missing_locales={"zh-Hant"})
@@ -500,6 +543,67 @@ class ASCSyncAssetsTests(unittest.TestCase):
                     poll_interval_seconds=0.0,
                 )
             self.assertIn("checksum=", str(tamper_err.exception))
+
+    def test_delete_obsolete_display_types_dry_run_apply_and_verify(self) -> None:
+        self.assertEqual(assets.parse_delete_display_types(""), [])
+        self.assertEqual(
+            assets.parse_delete_display_types("APP_IPHONE_67, APP_IPHONE_67"),
+            ["APP_IPHONE_67"],
+        )
+        with self.assertRaises(SyncError):
+            assets.parse_delete_display_types("iphone-6.9")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            _write_sample_tree(root, files_per_set=2)
+            plan = assets.discover_screenshot_plan(
+                root, locales_filter="all", display_types_filter="iphone-medium"
+            )
+            client = FakeASCAssetsClient(seed_en_count=0, seed_legacy_67=True)
+
+            with self.assertRaises(SyncError) as overlap_err:
+                assets.sync_assets(
+                    client,
+                    plan,
+                    "1.0.1",
+                    apply=False,
+                    delete_display_types=["APP_IPHONE_61"],
+                )
+            self.assertIn("already in sync plan", str(overlap_err.exception))
+
+            dry_buf = io.StringIO()
+            with redirect_stdout(dry_buf):
+                dry_res = assets.sync_assets(
+                    client,
+                    plan,
+                    "1.0.1",
+                    apply=False,
+                    delete_display_types=["APP_IPHONE_67"],
+                )
+            self.assertFalse(dry_res["applied"])
+            self.assertEqual(len(client.writes), 0)
+            self.assertIn("[DELETE_SET] en-US APP_IPHONE_67 (2 screenshots, id=set-en-67)", dry_buf.getvalue())
+
+            apply_buf = io.StringIO()
+            with redirect_stdout(apply_buf):
+                apply_res = assets.sync_assets(
+                    client,
+                    plan,
+                    "1.0.1",
+                    apply=True,
+                    upload_fn=client.record_chunk,
+                    sleep_fn=lambda _: None,
+                    poll_interval_seconds=0.0,
+                    delete_display_types=["APP_IPHONE_67"],
+                )
+            self.assertTrue(apply_res["verified"])
+            self.assertNotIn("set-en-67", client.screenshots_by_set)
+            self.assertFalse(
+                any(s["id"] == "set-en-67" for s in client.sets_by_loc["vloc-en"])
+            )
+            self.assertIn("[VERIFY] en-US APP_IPHONE_67: DELETED", apply_buf.getvalue())
+            self.assertIn("[VERIFY] en-US APP_IPHONE_61: OK (2 screenshots, all COMPLETE)", apply_buf.getvalue())
+            self.assertIn("[VERIFY] zh-Hant APP_IPHONE_61: OK (2 screenshots, all COMPLETE)", apply_buf.getvalue())
 
 
 if __name__ == "__main__":
