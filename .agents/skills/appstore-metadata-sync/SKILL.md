@@ -1,15 +1,16 @@
 ---
 name: appstore-metadata-sync
 description: >-
-  Generates per-version WhatsNew notes in packaging/appstore/metadata.local.json,
-  validates App Store Connect limits, triggers the manual GitHub Actions workflow
-  using organization secrets to sync iOS localizations to App Store Connect, and
-  verifies the post-sync read-back result. Refuses execution if no version is given.
+  Generates per-version WhatsNew and App Review Notes in
+  packaging/appstore/metadata.local.json, validates App Store Connect limits,
+  triggers the manual GitHub Actions workflow using organization secrets to sync
+  iOS localizations and appStoreReviewDetail to App Store Connect, and verifies
+  the post-sync read-back result. Refuses execution if no version is given.
 ---
 
 # App Store Connect Metadata Sync Runbook
 
-Use this project-level skill to update localized iOS App Store metadata (`name`, `subtitle`, `promotionalText`, `keywords`, `description`, `marketingUrl`, `supportUrl`, `privacyPolicyUrl`, and `whatsNew[version]`) via the App Store Connect REST API without storing private keys on the local machine.
+Use this project-level skill to update localized iOS App Store metadata (`name`, `subtitle`, `promotionalText`, `keywords`, `description`, `marketingUrl`, `supportUrl`, `privacyPolicyUrl`, and `whatsNew[version]`) plus `appStoreReviewDetail` (`notes[version]`, `demoAccountRequired`, and optional contact fields) via the App Store Connect REST API without storing private keys on the local machine.
 
 Always use `zsh` on macOS, use `/opt/homebrew/bin/python3` for Python commands, set proxy environment variables when needed for GitHub CLI commands, and anchor working commands at the `AirLatch` repository root.
 
@@ -26,9 +27,9 @@ You MUST require an explicit target iOS App Store version (`X.Y` or `X.Y.Z`, e.g
 
 ## Steps
 
-### 1. Generate or Update `whatsNew[version]` in Local JSON
+### 1. Generate or Update `whatsNew[version]` and `reviewDetail.notes[version]` in Local JSON
 
-Inspect `CHANGELOG.md` and recent git/working-tree iOS changes (under `Apps/AirLatchiOS/` and `Packages/AirLatchCore/`) to draft accurate user-facing release notes for `<version>`:
+Inspect `CHANGELOG.md` and recent git/working-tree iOS changes (under `Apps/AirLatchiOS/` and `Packages/AirLatchCore/`) to draft accurate user-facing release notes and concise App Review instructions for `<version>`:
 
 ```zsh
 git status --short
@@ -37,8 +38,11 @@ git log --no-merges -n 20 --oneline
 
 Update `packaging/appstore/metadata.local.json` (gitignored):
 - Preserve the existing object structure under `localizations.<locale>.whatsNew`, setting or updating the `"<version>"` key with concise, plain user-facing release notes in each locale's language (`en-US`, `zh-Hans`, `zh-Hant`, `ja`, and any newly added locales).
+- Set or update `reviewDetail` with `"demoAccountRequired": false` and `"notes": { "<version>": "..." }`:
+  - Explain clearly for Apple App Review how to test `<version>` (e.g., no account/sign-in required, iOS app is a local Bluetooth LE companion for the free notarized AirLatch Mac app downloadable at `https://airlatch.sthfun.app`, plus any new UI/flow changed in `<version>`).
+  - Omit `contactFirstName`/`contactLastName`/`contactPhone`/`contactEmail` unless intentionally updating them, so existing review contact details on App Store Connect stay untouched.
 - If the user asked to add a new language, add a complete object under `localizations.<locale>` containing `displayName`, `name`, `subtitle`, `promotionalText`, `keywords`, `description`, `marketingUrl`, `supportUrl`, `privacyPolicyUrl`, and `whatsNew["<version>"]`.
-- Keep all strings strictly within `limits` (`name <= 30`, `subtitle <= 30`, `promotionalText <= 170`, `keywords <= 100`, `description <= 4000`, `whatsNew <= 4000`).
+- Keep all strings strictly within `limits` (`name <= 30`, `subtitle <= 30`, `promotionalText <= 170`, `keywords <= 100`, `description <= 4000`, `whatsNew <= 4000`, `reviewNotes <= 4000`).
 
 Run offline validation (must exit `0` before touching GitHub Actions):
 
@@ -121,6 +125,7 @@ gh run view "$APPLY_RUN_ID" --log
 
 Confirm:
 - Every locale prints `[VERIFY] <locale>: appInfo=OK, version=OK`.
+- When `reviewDetail` is configured in `metadata.local.json`, logs print `[VERIFY] appStoreReviewDetail: OK`.
 - The job ends with `Sync and read-back verification succeeded with zero mismatches.`
 
 Report a concise summary to the user listing the synced version, updated/created locales, and the GitHub Actions run link.

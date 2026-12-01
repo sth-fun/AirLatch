@@ -58,7 +58,19 @@ DEFAULT_LIMITS = {
     "keywords": 100,
     "description": 4000,
     "whatsNew": 4000,
+    "reviewNotes": 4000,
 }
+
+REVIEW_DETAIL_STR_FIELDS = (
+    "contactFirstName",
+    "contactLastName",
+    "contactPhone",
+    "contactEmail",
+    "demoAccountName",
+    "demoAccountPassword",
+    "notes",
+)
+REVIEW_DETAIL_BOOL_FIELDS = ("demoAccountRequired",)
 
 BASE_URL = "https://api.appstoreconnect.apple.com/v1"
 
@@ -145,6 +157,113 @@ def _resolve_locale_field(
     return ""
 
 
+def _resolve_limits(data: dict[str, Any]) -> dict[str, int]:
+    raw_limits = data.get("limits")
+    limits = dict(DEFAULT_LIMITS)
+    if raw_limits is not None:
+        if not isinstance(raw_limits, dict):
+            raise SyncError("Metadata 'limits' must be an object when present.")
+        for key, value in raw_limits.items():
+            if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+                limits[key] = value
+    return limits
+
+
+def resolve_review_detail(
+    data: dict[str, Any],
+    version: str,
+    limits: dict[str, int] | None = None,
+    errors: list[str] | None = None,
+) -> dict[str, Any] | None:
+    """Validate and resolve optional appStoreReviewDetail attributes for a version."""
+    raw = data.get("reviewDetail")
+    if raw is None:
+        return None
+
+    normalized_version = normalize_version(version)
+    limit_map = limits or DEFAULT_LIMITS
+    local_errors: list[str] = [] if errors is None else errors
+
+    if not isinstance(raw, dict):
+        local_errors.append("Metadata 'reviewDetail' must be an object when present.")
+        if errors is None:
+            raise SyncError("Metadata validation failed:\n- " + "\n- ".join(local_errors))
+        return None
+
+    resolved: dict[str, Any] = {}
+
+    for bool_field in REVIEW_DETAIL_BOOL_FIELDS:
+        if bool_field in raw and raw[bool_field] is not None:
+            val = raw[bool_field]
+            if not isinstance(val, bool):
+                local_errors.append(f"reviewDetail.{bool_field}: must be a boolean")
+            else:
+                resolved[bool_field] = val
+
+    for str_field in REVIEW_DETAIL_STR_FIELDS:
+        if str_field == "notes":
+            continue
+        if str_field in raw and raw[str_field] is not None:
+            val = raw[str_field]
+            if not isinstance(val, str):
+                local_errors.append(f"reviewDetail.{str_field}: must be a string")
+            else:
+                resolved[str_field] = _normalize_text(val).strip()
+
+    if "notes" in raw and raw["notes"] is not None:
+        raw_notes = raw["notes"]
+        max_notes_len = limit_map.get("reviewNotes", DEFAULT_LIMITS["reviewNotes"])
+        if isinstance(raw_notes, dict):
+            ver_note = raw_notes.get(normalized_version)
+            if ver_note is None:
+                local_errors.append(
+                    f"reviewDetail.notes['{normalized_version}']: missing entry for version {normalized_version}"
+                )
+            elif not isinstance(ver_note, str):
+                local_errors.append(
+                    f"reviewDetail.notes['{normalized_version}']: value must be a string"
+                )
+            else:
+                cleaned_note = _normalize_text(ver_note).strip()
+                if not cleaned_note:
+                    local_errors.append(
+                        f"reviewDetail.notes['{normalized_version}']: review notes cannot be empty"
+                    )
+                elif len(cleaned_note) > max_notes_len:
+                    local_errors.append(
+                        f"reviewDetail.notes['{normalized_version}']: "
+                        f"length {len(cleaned_note)} exceeds {max_notes_len}"
+                    )
+                else:
+                    resolved["notes"] = cleaned_note
+        elif isinstance(raw_notes, str):
+            cleaned_note = _normalize_text(raw_notes).strip()
+            if not cleaned_note:
+                local_errors.append("reviewDetail.notes: review notes cannot be empty")
+            elif len(cleaned_note) > max_notes_len:
+                local_errors.append(
+                    f"reviewDetail.notes: length {len(cleaned_note)} exceeds {max_notes_len}"
+                )
+            else:
+                resolved["notes"] = cleaned_note
+        else:
+            local_errors.append(
+                "reviewDetail.notes: must be a string or an object mapping version -> string"
+            )
+
+    if resolved.get("demoAccountRequired") is True:
+        for cred_field in ("demoAccountName", "demoAccountPassword"):
+            if cred_field in resolved and not resolved[cred_field]:
+                local_errors.append(
+                    f"reviewDetail.{cred_field}: cannot be empty when demoAccountRequired is true"
+                )
+
+    if errors is None and local_errors:
+        raise SyncError("Metadata validation failed:\n- " + "\n- ".join(local_errors))
+
+    return resolved or None
+
+
 def validate_metadata(
     data: dict[str, Any],
     version: str,
@@ -164,14 +283,7 @@ def validate_metadata(
     if not app_store_id and not bundle_id:
         raise SyncError("Metadata 'app' must include 'appStoreId' or 'bundleId'.")
 
-    raw_limits = data.get("limits")
-    limits = dict(DEFAULT_LIMITS)
-    if raw_limits is not None:
-        if not isinstance(raw_limits, dict):
-            raise SyncError("Metadata 'limits' must be an object when present.")
-        for key, value in raw_limits.items():
-            if isinstance(value, int) and value > 0:
-                limits[key] = value
+    limits = _resolve_limits(data)
 
     localizations = data.get("localizations")
     if not isinstance(localizations, dict) or not localizations:
@@ -240,6 +352,8 @@ def validate_metadata(
             "description": f"{len(_resolve_locale_field(loc_data, app_data, 'description'))}/{limits['description']}",
             "whatsNew": f"{len(whats_new_text)}/{limits['whatsNew']}",
         }
+
+    resolve_review_detail(data, normalized_version, limits=limits, errors=errors)
 
     if errors:
         raise SyncError("Metadata validation failed:\n- " + "\n- ".join(errors))
@@ -398,12 +512,13 @@ class ASCClient:
         self._token_provider = token_provider
         self._base_url = base_url.rstrip("/")
 
-    def request(
+    def _perform_request(
         self,
         method: str,
         path_or_url: str,
         payload: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
+        allow_not_found: bool = False,
+    ) -> dict[str, Any] | None:
         url = (
             path_or_url
             if path_or_url.startswith("http://") or path_or_url.startswith("https://")
@@ -427,12 +542,33 @@ class ASCClient:
                 raw = resp.read().decode("utf-8")
                 return json.loads(raw) if raw else {}
         except urllib.error.HTTPError as exc:
+            if allow_not_found and exc.code == 404:
+                return None
             err_body = exc.read().decode("utf-8", errors="replace")
             raise SyncError(
                 _format_http_error(method.upper(), url, exc.code, err_body)
             ) from exc
         except urllib.error.URLError as exc:
             raise SyncError(f"Network error calling {method.upper()} {url}: {exc}") from exc
+
+    def request(
+        self,
+        method: str,
+        path_or_url: str,
+        payload: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        resp = self._perform_request(method, path_or_url, payload, allow_not_found=False)
+        return resp if resp is not None else {}
+
+    def get_optional_response(self, path: str) -> dict[str, Any] | None:
+        return self._perform_request("GET", path, allow_not_found=True)
+
+    def get_optional(self, path: str) -> dict[str, Any] | None:
+        resp = self.get_optional_response(path)
+        if resp is None:
+            return None
+        data = resp.get("data")
+        return data if isinstance(data, dict) else None
 
     def get_all(self, path: str) -> list[dict[str, Any]]:
         items: list[dict[str, Any]] = []
@@ -575,11 +711,39 @@ def _compute_field_diff(
     return changes
 
 
-def _preview(text: str, limit: int = 72) -> str:
-    single = text.replace("\n", "\\n")
+def _preview(value: Any, limit: int = 72) -> str:
+    if isinstance(value, bool) or value is None:
+        return repr(value)
+    single = str(value).replace("\n", "\\n")
     if len(single) <= limit:
         return repr(single)
     return repr(single[: limit - 3] + "...")
+
+
+def _compute_review_detail_diff(
+    desired: dict[str, Any],
+    remote_attrs: dict[str, Any],
+) -> dict[str, tuple[Any, Any]]:
+    changes: dict[str, tuple[Any, Any]] = {}
+    for key, want in desired.items():
+        if isinstance(want, bool):
+            have = remote_attrs.get(key)
+            if have is not want:
+                changes[key] = (have, want)
+        else:
+            have = _normalize_text(remote_attrs.get(key)).strip()
+            if have != want:
+                changes[key] = (have, want)
+    return changes
+
+
+def _fetch_review_detail(client: Any, ver_id: str) -> dict[str, Any] | None:
+    path = f"/appStoreVersions/{ver_id}/appStoreReviewDetail"
+    if hasattr(client, "get_optional"):
+        return client.get_optional(path)
+    resp = client.request("GET", path)
+    data = resp.get("data")
+    return data if isinstance(data, dict) else None
 
 
 def _index_by_locale(items: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -603,6 +767,8 @@ def sync_metadata(
     summaries = validate_metadata(
         data, normalized_version, allow_missing_whats_new=allow_missing_whats_new
     )
+    limits = _resolve_limits(data)
+    desired_review = resolve_review_detail(data, normalized_version, limits=limits)
 
     app_data = data["app"]
     app_item = _resolve_app(client, app_data)
@@ -758,6 +924,53 @@ def sync_metadata(
                         },
                     )
 
+    if desired_review is not None:
+        existing_review = _fetch_review_detail(client, ver_id)
+        if existing_review is None:
+            planned_ops += 1
+            print(f"[CREATE] appStoreReviewDetail fields={list(desired_review.keys())}")
+            for field, want in desired_review.items():
+                print(f"  - {field}: None -> {_preview(want)}")
+            if apply:
+                client.request(
+                    "POST",
+                    "/appStoreReviewDetails",
+                    {
+                        "data": {
+                            "type": "appStoreReviewDetails",
+                            "attributes": desired_review,
+                            "relationships": {
+                                "appStoreVersion": {
+                                    "data": {"type": "appStoreVersions", "id": ver_id}
+                                }
+                            },
+                        }
+                    },
+                )
+        else:
+            review_diff = _compute_review_detail_diff(
+                desired_review, existing_review.get("attributes") or {}
+            )
+            if not review_diff:
+                print("[UNCHANGED] appStoreReviewDetail")
+            else:
+                planned_ops += 1
+                print(f"[UPDATE] appStoreReviewDetail fields={list(review_diff.keys())}")
+                for field, (have, want) in review_diff.items():
+                    print(f"  - {field}: {_preview(have)} -> {_preview(want)}")
+                if apply:
+                    client.request(
+                        "PATCH",
+                        f"/appStoreReviewDetails/{existing_review['id']}",
+                        {
+                            "data": {
+                                "type": "appStoreReviewDetails",
+                                "id": existing_review["id"],
+                                "attributes": {k: v[1] for k, v in review_diff.items()},
+                            }
+                        },
+                    )
+
     if not apply:
         print(f"Dry run complete: {planned_ops} operation(s) planned. No remote writes performed.")
         return {"applied": False, "planned_ops": planned_ops, "verified": False}
@@ -815,6 +1028,24 @@ def sync_metadata(
                     )
 
         print(f"[VERIFY] {locale}: appInfo={info_status}, version={ver_status}")
+
+    if desired_review is not None:
+        verify_review = _fetch_review_detail(client, ver_id)
+        if verify_review is None:
+            print("[VERIFY] appStoreReviewDetail: MISMATCH")
+            mismatches.append("appStoreReviewDetail missing after sync")
+        else:
+            remaining_review = _compute_review_detail_diff(
+                desired_review, verify_review.get("attributes") or {}
+            )
+            if remaining_review:
+                print("[VERIFY] appStoreReviewDetail: MISMATCH")
+                for k, (have, want) in remaining_review.items():
+                    mismatches.append(
+                        f"reviewDetail.{k}: remote={_preview(have)} != expected={_preview(want)}"
+                    )
+            else:
+                print("[VERIFY] appStoreReviewDetail: OK")
 
     if mismatches:
         raise SyncError(
@@ -890,6 +1121,14 @@ def main(argv: list[str] | None = None) -> int:
             for locale, counts in summaries.items():
                 summary_line = ", ".join(f"{k}={v}" for k, v in counts.items())
                 print(f"  {locale}: {summary_line}")
+            limits = _resolve_limits(data)
+            review_detail = resolve_review_detail(data, version, limits=limits)
+            if review_detail is not None:
+                notes_len = len(review_detail.get("notes", ""))
+                fields_str = ", ".join(review_detail.keys())
+                print(
+                    f"  reviewDetail: notes={notes_len}/{limits['reviewNotes']}, fields=[{fields_str}]"
+                )
             return 0
 
         issuer_id, key_id, private_key_pem = load_credentials_from_env()

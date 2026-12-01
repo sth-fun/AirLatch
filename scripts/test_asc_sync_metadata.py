@@ -92,8 +92,15 @@ def _make_sample_metadata() -> dict[str, Any]:
 class FakeASCClient:
     """In-memory mock of App Store Connect v1 endpoints for unit tests."""
 
-    def __init__(self, tamper_readback: bool = False) -> None:
+    def __init__(
+        self,
+        tamper_readback: bool = False,
+        seed_review_detail: dict[str, Any] | None = None,
+        tamper_review_readback: bool = False,
+    ) -> None:
         self.tamper_readback = tamper_readback
+        self.tamper_review_readback = tamper_review_readback
+        self.review_detail: dict[str, Any] | None = copy.deepcopy(seed_review_detail)
         self.writes: list[tuple[str, str, dict[str, Any] | None]] = []
         self._next_id = 100
         self.app_infos: list[dict[str, Any]] = [
@@ -185,6 +192,8 @@ class FakeASCClient:
                 return {"data": self.info_locs.get(info_id, [])}
             if path_or_url.startswith("/appStoreVersions/"):
                 ver_id = path_or_url.split("/")[2]
+                if path_or_url.endswith("/appStoreReviewDetail"):
+                    return {"data": copy.deepcopy(self.review_detail)}
                 return {"data": self.ver_locs.get(ver_id, [])}
             raise AssertionError(f"Unexpected GET path: {path_or_url}")
 
@@ -232,7 +241,34 @@ class FakeASCClient:
                         return {"data": item}
             raise AssertionError(f"Unknown appStoreVersionLocalization id: {target_id}")
 
+        if verb == "POST" and path_or_url == "/appStoreReviewDetails":
+            self._next_id += 1
+            item = {
+                "id": f"rev-{self._next_id}",
+                "type": "appStoreReviewDetails",
+                "attributes": attrs,
+            }
+            if self.tamper_review_readback and "notes" in attrs:
+                item["attributes"] = dict(attrs)
+                item["attributes"]["notes"] = "TAMPERED"
+            self.review_detail = item
+            return {"data": copy.deepcopy(item)}
+
+        if verb == "PATCH" and path_or_url.startswith("/appStoreReviewDetails/"):
+            target_id = path_or_url.split("/")[-1]
+            assert self.review_detail is not None and self.review_detail["id"] == target_id
+            if self.tamper_review_readback and "notes" in attrs:
+                attrs = dict(attrs)
+                attrs["notes"] = "TAMPERED"
+            self.review_detail["attributes"].update(attrs)
+            return {"data": copy.deepcopy(self.review_detail)}
+
         raise AssertionError(f"Unexpected write: {verb} {path_or_url}")
+
+    def get_optional(self, path: str) -> dict[str, Any] | None:
+        resp = self.request("GET", path)
+        data = resp.get("data")
+        return data if isinstance(data, dict) else None
 
     def get_all(self, path: str) -> list[dict[str, Any]]:
         resp = self.request("GET", path)
@@ -373,6 +409,96 @@ class ASCSyncMetadataTests(unittest.TestCase):
             self.assertEqual(issuer_id, "team-issuer-uuid")
             self.assertEqual(key_id, "APP_MGR_KEY")
             self.assertEqual(priv_pem, manager_pem)
+
+    def test_validate_review_detail_notes_and_limits(self) -> None:
+        sample = _make_sample_metadata()
+        sample["reviewDetail"] = {
+            "demoAccountRequired": False,
+            "notes": {"1.0.1": "Install free Mac companion from https://airlatch.sthfun.app."},
+        }
+        asc.validate_metadata(sample, "1.0.1")
+
+        # Plain string notes is also accepted
+        plain = copy.deepcopy(sample)
+        plain["reviewDetail"]["notes"] = "No login required."
+        asc.validate_metadata(plain, "1.0.1")
+
+        # Missing target version inside per-version notes dict fails
+        with self.assertRaises(asc.SyncError):
+            asc.validate_metadata(sample, "1.0.2", allow_missing_whats_new=True)
+
+        # Notes exceeding 4000 characters fails
+        too_long = copy.deepcopy(sample)
+        too_long["reviewDetail"]["notes"]["1.0.1"] = "N" * 4001
+        with self.assertRaises(asc.SyncError):
+            asc.validate_metadata(too_long, "1.0.1")
+
+        # Non-boolean demoAccountRequired fails
+        bad_bool = copy.deepcopy(sample)
+        bad_bool["reviewDetail"]["demoAccountRequired"] = "false"
+        with self.assertRaises(asc.SyncError):
+            asc.validate_metadata(bad_bool, "1.0.1")
+
+    def test_sync_review_detail_create_patch_idempotent_and_verify(self) -> None:
+        sample = _make_sample_metadata()
+        sample["reviewDetail"] = {
+            "demoAccountRequired": False,
+            "notes": {
+                "1.0.1": "Mac companion app at https://airlatch.sthfun.app. No sign-in needed.",
+            },
+        }
+
+        # 1. Dry-run when reviewDetail is absent on ASC performs zero writes
+        dry_client = FakeASCClient(seed_review_detail=None)
+        dry_res = asc.sync_metadata(dry_client, sample, "1.0.1", apply=False)
+        self.assertFalse(dry_res["applied"])
+        self.assertEqual(dry_client.writes, [])
+
+        # 2. Apply creates missing appStoreReviewDetail
+        create_client = FakeASCClient(seed_review_detail=None)
+        create_res = asc.sync_metadata(create_client, sample, "1.0.1", apply=True)
+        self.assertTrue(create_res["verified"])
+        self.assertIsNotNone(create_client.review_detail)
+        assert create_client.review_detail is not None
+        self.assertEqual(
+            create_client.review_detail["attributes"]["notes"],
+            sample["reviewDetail"]["notes"]["1.0.1"],
+        )
+        self.assertFalse(create_client.review_detail["attributes"]["demoAccountRequired"])
+
+        # 3. Apply patches notes/demoAccountRequired while preserving existing contact info
+        existing = {
+            "id": "rev-existing",
+            "type": "appStoreReviewDetails",
+            "attributes": {
+                "contactFirstName": "Alex",
+                "contactLastName": "Chen",
+                "contactEmail": "alex@sthfun.app",
+                "contactPhone": "+15550001234",
+                "demoAccountRequired": True,
+                "notes": "Old 1.0.0 review note.",
+            },
+        }
+        patch_client = FakeASCClient(seed_review_detail=existing)
+        patch_res = asc.sync_metadata(patch_client, sample, "1.0.1", apply=True)
+        self.assertTrue(patch_res["verified"])
+        assert patch_client.review_detail is not None
+        attrs = patch_client.review_detail["attributes"]
+        self.assertEqual(attrs["contactEmail"], "alex@sthfun.app")
+        self.assertEqual(attrs["contactPhone"], "+15550001234")
+        self.assertFalse(attrs["demoAccountRequired"])
+        self.assertEqual(attrs["notes"], sample["reviewDetail"]["notes"]["1.0.1"])
+
+        # 4. Second apply is idempotent (0 writes)
+        patch_client.writes.clear()
+        noop_res = asc.sync_metadata(patch_client, sample, "1.0.1", apply=True)
+        self.assertEqual(noop_res["planned_ops"], 0)
+        self.assertEqual(patch_client.writes, [])
+
+        # 5. Read-back mismatch raises SyncError
+        tamper_client = FakeASCClient(seed_review_detail=existing, tamper_review_readback=True)
+        with self.assertRaises(asc.SyncError):
+            asc.sync_metadata(tamper_client, sample, "1.0.1", apply=True)
 
 
 if __name__ == "__main__":

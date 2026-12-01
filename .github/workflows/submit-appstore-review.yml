@@ -1,0 +1,104 @@
+name: Submit App Store Review
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Target iOS App Store version (required, e.g. 1.0.1)"
+        required: true
+        type: string
+      mode:
+        description: "Run mode: check-only runs readiness checks; submit runs checks and submits if all pass"
+        required: true
+        type: choice
+        default: check-only
+        options:
+          - check-only
+          - submit
+      required_locales:
+        description: "Comma-separated required locales (empty checks all locales present on version)"
+        required: false
+        default: "en-US,ja,zh-Hans,zh-Hant"
+        type: string
+      required_display_types:
+        description: "Comma-separated required ASC ScreenshotDisplayType enums"
+        required: false
+        default: "APP_IPHONE_61"
+        type: string
+      expected_build:
+        description: "Optional expected build number (e.g. 41)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: asc-submit-review-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  review:
+    name: App Review Gate (${{ inputs.version }} · ${{ inputs.mode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Validate workflow inputs and secrets
+        env:
+          TARGET_VERSION: ${{ inputs.version }}
+          RUN_MODE: ${{ inputs.mode }}
+          ASC_APP_MANAGER_ISSUER_ID: ${{ secrets.ASC_APP_MANAGER_ISSUER_ID || secrets.ASC_ISSUER_ID }}
+          ASC_APP_MANAGER_KEY_ID: ${{ secrets.ASC_APP_MANAGER_KEY_ID }}
+          ASC_APP_MANAGER_PRIVATE_KEY_BASE64: ${{ secrets.ASC_APP_MANAGER_PRIVATE_KEY_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${TARGET_VERSION// }" ]; then
+            echo "ERROR: 'version' input is required (e.g. 1.0.1)." >&2
+            exit 1
+          fi
+          case "$RUN_MODE" in
+            check-only|submit) ;;
+            *)
+              echo "ERROR: Unsupported mode '$RUN_MODE'. Expected check-only or submit." >&2
+              exit 1
+              ;;
+          esac
+          if [ -z "${ASC_APP_MANAGER_ISSUER_ID// }" ] || [ -z "${ASC_APP_MANAGER_KEY_ID// }" ] || [ -z "${ASC_APP_MANAGER_PRIVATE_KEY_BASE64// }" ]; then
+            echo "ERROR: Missing App Store Connect App Manager credentials." >&2
+            echo "Configure ASC_ISSUER_ID, ASC_APP_MANAGER_KEY_ID, and ASC_APP_MANAGER_PRIVATE_KEY_BASE64." >&2
+            exit 1
+          fi
+          echo "Using App Manager Key ID: ${ASC_APP_MANAGER_KEY_ID}"
+
+      - name: Check readiness and optionally submit for App Review
+        env:
+          TARGET_VERSION: ${{ inputs.version }}
+          RUN_MODE: ${{ inputs.mode }}
+          REQUIRED_LOCALES: ${{ inputs.required_locales }}
+          REQUIRED_DISPLAY_TYPES: ${{ inputs.required_display_types }}
+          EXPECTED_BUILD: ${{ inputs.expected_build }}
+          ASC_APP_MANAGER_ISSUER_ID: ${{ secrets.ASC_APP_MANAGER_ISSUER_ID || secrets.ASC_ISSUER_ID }}
+          ASC_APP_MANAGER_KEY_ID: ${{ secrets.ASC_APP_MANAGER_KEY_ID }}
+          ASC_APP_MANAGER_PRIVATE_KEY_BASE64: ${{ secrets.ASC_APP_MANAGER_PRIVATE_KEY_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXTRA_ARGS=()
+          if [ -n "${REQUIRED_LOCALES// }" ]; then
+            EXTRA_ARGS+=(--required-locales "$REQUIRED_LOCALES")
+          fi
+          if [ -n "${REQUIRED_DISPLAY_TYPES// }" ]; then
+            EXTRA_ARGS+=(--required-display-types "$REQUIRED_DISPLAY_TYPES")
+          fi
+          if [ -n "${EXPECTED_BUILD// }" ]; then
+            EXTRA_ARGS+=(--expected-build "$EXPECTED_BUILD")
+          fi
+          python3 scripts/asc_submit_review.py \
+            --version "$TARGET_VERSION" \
+            "${EXTRA_ARGS[@]}" \
+            "--${RUN_MODE}"
