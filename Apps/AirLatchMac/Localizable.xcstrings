@@ -893,28 +893,6 @@
         }
       }
     },
-    "Checks a static release feed only — never sends device data" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "静的なリリースフィードのみを参照し、デバイス情報は一切送信しません"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "仅读取静态发布清单，绝不发送任何设备数据"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "僅讀取靜態發佈清單，絕不傳送任何裝置資料"
-          }
-        }
-      }
-    },
     "Close" : {
       "localizations" : {
         "ja" : {

@@ -63,7 +63,6 @@ struct AboutSettingsTab: View {
                     AirLatchHairline()
                     AirLatchMacToggleRow(
                         title: String(localized: "Check for updates automatically"),
-                        subtitle: String(localized: "Checks a static release feed only — never sends device data"),
                         isOn: Binding(
                             get: { controller.updater.automaticallyChecksForUpdates },
                             set: { controller.updater.automaticallyChecksForUpdates = $0 }
