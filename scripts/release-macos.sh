@@ -93,7 +93,7 @@ WORK_DIR="$OUTPUT_DIR/build-$VERSION"
 ARCHIVE_PATH="$WORK_DIR/AirLatchMac.xcarchive"
 EXPORT_PATH="$WORK_DIR/export"
 EXPORT_PLIST="$WORK_DIR/ExportOptions.plist"
-APP_PATH="$EXPORT_PATH/AirLatchMac.app"
+APP_PATH="$EXPORT_PATH/AirLatch.app"
 NOTARY_ZIP="$WORK_DIR/AirLatchMac-notary.zip"
 DMG_PATH="$OUTPUT_DIR/${ASSET_PREFIX}-macos.dmg"
 

@@ -159,23 +159,14 @@ struct GeneralSettingsTab: View {
 
             Spacer(minLength: 8)
 
-            Picker(
-                selection: Binding(
-                    get: { controller.selectedAppLanguage },
-                    set: { controller.setAppLanguage($0) }
-                )
-            ) {
-                ForEach(MacAppLanguage.allCases) { language in
-                    Text(language.displayName)
-                        .tag(language)
-                }
-            } label: {
-                EmptyView()
+            AirLatchMacDropdownMenu(
+                options: MacAppLanguage.allCases,
+                selection: controller.selectedAppLanguage,
+                label: { $0.displayName },
+                accessibilityLabel: String(localized: "Language")
+            ) { language in
+                controller.setAppLanguage(language)
             }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            .frame(width: 150)
-            .accessibilityLabel(String(localized: "Language"))
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)

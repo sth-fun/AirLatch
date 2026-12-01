@@ -16,7 +16,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "200000000000000000000002"
-               BuildableName = "AirLatchMac.app"
+               BuildableName = "AirLatch.app"
                BlueprintName = "AirLatchMac"
                ReferencedContainer = "container:AirLatch.xcodeproj">
             </BuildableReference>
@@ -45,7 +45,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "200000000000000000000002"
-            BuildableName = "AirLatchMac.app"
+            BuildableName = "AirLatch.app"
             BlueprintName = "AirLatchMac"
             ReferencedContainer = "container:AirLatch.xcodeproj">
          </BuildableReference>
@@ -62,7 +62,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "200000000000000000000002"
-            BuildableName = "AirLatchMac.app"
+            BuildableName = "AirLatch.app"
             BlueprintName = "AirLatchMac"
             ReferencedContainer = "container:AirLatch.xcodeproj">
          </BuildableReference>

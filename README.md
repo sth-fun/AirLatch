@@ -59,7 +59,7 @@ Download the latest notarized disk image from [**GitHub Releases**](https://gith
 
 | Artifact | Format | Notes |
 | :--- | :--- | :--- |
-| `AirLatch-v<version>-build<N>-macos.dmg` | Disk Image | Drag **AirLatchMac.app** to **Applications** |
+| `AirLatch-v<version>-build<N>-macos.dmg` | Disk Image | Drag **AirLatch.app** to **Applications** |
 
 Verify the download checksum in Terminal:
 

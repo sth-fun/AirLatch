@@ -49,7 +49,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		200000000000000000000001 /* AirLatchMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AirLatchMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		200000000000000000000001 /* AirLatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AirLatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		200000000000000000000011 /* AirLatchiOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AirLatchiOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		400000000000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		400000000000000000000002 /* AirLatchMac.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AirLatchMac.entitlements; sourceTree = "<group>"; };
@@ -125,7 +125,7 @@
 		100000000000000000000003 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				200000000000000000000001 /* AirLatchMac.app */,
+				200000000000000000000001 /* AirLatch.app */,
 				200000000000000000000011 /* AirLatchiOS.app */,
 			);
 			name = Products;
@@ -271,7 +271,7 @@
 				700000000000000000000014 /* Sparkle */,
 			);
 			productName = AirLatchMac;
-			productReference = 200000000000000000000001 /* AirLatchMac.app */;
+			productReference = 200000000000000000000001 /* AirLatch.app */;
 			productType = "com.apple.product-type.application";
 		};
 		200000000000000000000012 /* AirLatchiOS */ = {
@@ -505,7 +505,7 @@
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.sthfun.airlatch.mac;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_NAME = AirLatch;
 				SDKROOT = macosx;
 				SUPPORTED_PLATFORMS = macosx;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -533,7 +533,7 @@
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.sthfun.airlatch.mac;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_NAME = AirLatch;
 				SDKROOT = macosx;
 				SUPPORTED_PLATFORMS = macosx;
 				SWIFT_EMIT_LOC_STRINGS = YES;

@@ -20,7 +20,7 @@ Keep every change aligned with its core goals: **local-only cryptographic verifi
 - `Services/MacSystemBridge.swift` — Immediate lock (`login.framework` / `CGSession`), display wake (`IOPMAssertionDeclareUserActivity`), lock-screen password entry (`AXIsProcessTrusted` + `CGEvent`), system sleep/lock observers, active media-call inspection (`CoreAudio` / `CoreMediaIO`), input idle probing, Location permission flow (`CLLocationManagerDelegate`), and Wi-Fi SSID inspection (`CoreWLAN`).
 - `Services/MacKeychainStore.swift` — Data Protection Keychain persistence (`kSecUseDataProtectionKeychain = true`, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, `kSecAttrSynchronizable = false`).
 - `Views/MenuBarView.swift` & `Views/CountdownHUDPanel.swift` — Control-Center-style popover and dynamically sized non-activating floating HUD panel.
-- `Views/Components/` — `MacDesignSystem.swift` (light/dark palette, pills, switches, clean slider, button styles, toggle row) and `ProximityDistanceBarView.swift`.
+- `Views/Components/` — `MacDesignSystem.swift` (light/dark palette, pills, switches, clean slider, dropdown menu, button styles, toggle row) and `ProximityDistanceBarView.swift`.
 - `Views/Settings/` — Modular Settings container (`SettingsView.swift`) and tabs (`GeneralSettingsTab.swift`, `DevicesSettingsTab.swift`, `AutoLockSettingsTab.swift`, `SecuritySettingsTab.swift`, `AboutSettingsTab.swift`).
 
 ### iOS Companion App (`Apps/AirLatchiOS/`)
@@ -69,6 +69,7 @@ Keep every change aligned with its core goals: **local-only cryptographic verifi
 ## 3. Code & Documentation Standards
 
 - **Swift 6 Strict Concurrency**: Keep `SWIFT_STRICT_CONCURRENCY = complete` warning-free across `AirLatchCore`, `AirLatchMac`, and `AirLatchiOS`. Isolate delegate callbacks cleanly (`nonisolated` -> `Task { @MainActor [weak self] in ... }` without capturing non-`Sendable` values).
+- **Design System Consistency**: Every interactive control across `AirLatchMac` and `AirLatchiOS` views MUST use the shared primitives in `Apps/AirLatchMac/Views/Components/MacDesignSystem.swift` (`AirLatchMacSwitch`, `AirLatchMacToggleRow`, `AirLatchCleanSlider`, `AirLatchMacDropdownMenu`, `AirLatchMacButtonStyle`, `AirLatchMacPill`, `.airLatchMacCard()`, `AirLatchHairline`) and `Apps/AirLatchiOS/Views/Components/IOSDesignSystem.swift` (`AirLatchIOSSwitch`, `AirLatchIOSButtonStyle`, `AirLatchIOSTilePressStyle`, `AirLatchIOSPill`, `.airLatchIOSCard()`). Do not drop raw SwiftUI `Picker`, `Toggle`, `Slider`, or unstyled action buttons directly into views; promote any new reusable control into `*DesignSystem.swift` first (enforced by `scripts/test_design_system.py`).
 - **Avoid Crash Operators**: Do not introduce `try!` or unguarded force unwraps in app startup paths (`loadOrCreatePairingPayload`, Keychain, persistence).
 - **English Repository Text**: Keep all tracked source files (`.swift`, `.py`), comments, commit messages, and documentation free of Han characters (`\p{Han}` == 0). Localized non-English UI and InfoPlist copy must live exclusively in Xcode String Catalogs (`*.xcstrings`).
 

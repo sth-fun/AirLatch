@@ -321,43 +321,17 @@ struct MenuBarView: View {
 
                 Spacer()
 
-                Menu {
-                    ForEach([UnlockMode.lockOnly, .autoUnlock, .confirmOnIPhone], id: \.self) { mode in
-                        Button {
-                            controller.setUnlockMode(mode)
-                            if mode != .lockOnly && (!controller.hasStoredMacPassword || !controller.permissions.accessibility) {
-                                openSettings(tab: .security)
-                            }
-                        } label: {
-                            HStack {
-                                Text(modeTitle(mode))
-                                if controller.config.unlockMode == mode {
-                                    Image(systemName: "checkmark")
-                                }
-                            }
-                        }
+                AirLatchMacDropdownMenu(
+                    options: [UnlockMode.lockOnly, .autoUnlock, .confirmOnIPhone],
+                    selection: controller.config.unlockMode,
+                    label: { modeTitle($0) },
+                    accessibilityLabel: String(localized: "When Returning")
+                ) { mode in
+                    controller.setUnlockMode(mode)
+                    if mode != .lockOnly && (!controller.hasStoredMacPassword || !controller.permissions.accessibility) {
+                        openSettings(tab: .security)
                     }
-                } label: {
-                    HStack(spacing: 6) {
-                        Text(modeTitle(controller.config.unlockMode))
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(palette.text)
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundStyle(palette.muted)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4.5)
-                    .background(palette.controlBackground, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .strokeBorder(palette.hairline, lineWidth: 1)
-                    )
                 }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .fixedSize()
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 9)

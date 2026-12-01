@@ -9,7 +9,7 @@ cask "airlatch" do
 
   depends_on macos: ">= :sonoma"
 
-  app "AirLatchMac.app"
+  app "AirLatch.app"
 
   zap trash: [
     "~/Library/Preferences/app.sthfun.airlatch.mac.plist",

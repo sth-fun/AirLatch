@@ -6,7 +6,7 @@ Welcome to **AirLatch** — a local-only Bluetooth Low Energy utility that locks
 
 ## 1. Pairing Your Mac and iPhone
 
-1. Launch **AirLatchMac**; look for the AirLatch icon in your macOS menu bar and open **Settings → Devices**.
+1. Launch **AirLatch**; look for the AirLatch icon in your macOS menu bar and open **Settings → Devices**.
 2. Install and launch [**AirLatch** on the App Store](https://apps.apple.com/app/airlatch/id6840903618) (`iOS 17+`), then tap **Scan Mac QR Code** (or **Paste Pairing Link** if using Handoff/Universal Clipboard).
 3. Keep both devices near each other. Once HMAC-SHA256 authentication completes, both apps display **Connected** along with your live estimated distance.
 

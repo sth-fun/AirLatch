@@ -449,3 +449,61 @@ struct AirLatchMacToggleRow: View {
         .padding(.vertical, 12)
     }
 }
+
+/// Unified flat dropdown selector matching the Menu Bar and Settings control aesthetic.
+struct AirLatchMacDropdownMenu<Option: Hashable>: View {
+    let options: [Option]
+    let selection: Option
+    let label: (Option) -> String
+    var accessibilityLabel: String?
+    let onSelect: (Option) -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var isHovering = false
+
+    var body: some View {
+        let palette = AirLatchMacPalette(colorScheme: colorScheme)
+
+        Menu {
+            ForEach(options, id: \.self) { option in
+                Button {
+                    onSelect(option)
+                } label: {
+                    HStack {
+                        Text(label(option))
+                        if option == selection {
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(label(selection))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(palette.text)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(palette.muted)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4.5)
+            .background(
+                isHovering ? palette.controlHoverBackground : palette.controlBackground,
+                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(palette.hairline, lineWidth: 1)
+            )
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .onHover { hovering in
+            isHovering = hovering
+        }
+        .accessibilityLabel(accessibilityLabel ?? label(selection))
+    }
+}
