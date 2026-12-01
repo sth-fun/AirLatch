@@ -1,3 +1,4 @@
+import AirLatchProximity
 import AppKit
 import ApplicationServices
 import Carbon
@@ -45,6 +46,8 @@ public enum AutoUnlockAttemptResult: Equatable, Sendable {
     case emptyPassword
     case missingAccessibility
     case displayAsleep
+    case alreadyUnlocked
+    case alreadyInProgress
 }
 
 /// Destinations inside macOS System Settings.
@@ -78,6 +81,7 @@ public final class MacSystemBridge: NSObject, CLLocationManagerDelegate {
     private var workspaceObservers: [NSObjectProtocol] = []
     private let locationManager = CLLocationManager()
     private var activeWakeAssertionID: IOPMAssertionID?
+    private var isUnlockInProgress = false
     private var locationPromptTimeoutTask: Task<Void, Never>?
     private var locationUpdateSafetyStopTask: Task<Void, Never>?
 
@@ -140,8 +144,72 @@ public final class MacSystemBridge: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    /// Wakes the display if needed, waits until it is awake, focuses the lock screen password
-    /// field, switches to an ASCII-capable keyboard source, types the stored password, and presses Return.
+    private func isAnyActiveDisplayAsleep() -> Bool {
+        var activeDisplays = [CGDirectDisplayID](repeating: 0, count: 16)
+        var displayCount: UInt32 = 0
+        let result = CGGetActiveDisplayList(UInt32(activeDisplays.count), &activeDisplays, &displayCount)
+        if result == .success, displayCount > 0 {
+            return activeDisplays.prefix(Int(displayCount)).contains { CGDisplayIsAsleep($0) != 0 }
+        }
+        return CGDisplayIsAsleep(CGMainDisplayID()) != 0
+    }
+
+    private func isScreenSaverActive() -> Bool {
+        if NSWorkspace.shared.runningApplications.contains(where: {
+            $0.bundleIdentifier == "com.apple.ScreenSaver.Engine" && !$0.isTerminated
+        }) {
+            return true
+        }
+
+        guard let windowList = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else {
+            return false
+        }
+        let ownerKey = kCGWindowOwnerName as String
+        return windowList.contains { info in
+            guard let owner = info[ownerKey] as? String else { return false }
+            return owner == "ScreenSaverEngine" || owner == "legacyScreenSaver"
+        }
+    }
+
+    private func postWakeAndFocusGesture(source: CGEventSource?) async {
+        // Nudge across 24 pt on the main display so multi-display setups and screensavers focus loginwindow.
+        let mainBounds = CGDisplayBounds(CGMainDisplayID())
+        let focusPoint = CGPoint(x: mainBounds.midX, y: mainBounds.midY)
+        let nudgePoint = CGPoint(x: focusPoint.x + 24, y: focusPoint.y)
+        if let moveOut = CGEvent(
+            mouseEventSource: source,
+            mouseType: .mouseMoved,
+            mouseCursorPosition: nudgePoint,
+            mouseButton: .left
+        ),
+           let moveBack = CGEvent(
+               mouseEventSource: source,
+               mouseType: .mouseMoved,
+               mouseCursorPosition: focusPoint,
+               mouseButton: .left
+           ) {
+            moveOut.post(tap: .cghidEventTap)
+            try? await Task.sleep(for: .milliseconds(20))
+            moveBack.post(tap: .cghidEventTap)
+        }
+
+        // Send a harmless Shift modifier pulse to dismiss screensavers cleanly without typing or sleeping.
+        if let shiftDown = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_Shift), keyDown: true) {
+            shiftDown.type = .flagsChanged
+            shiftDown.flags = .maskShift
+            shiftDown.post(tap: .cghidEventTap)
+        }
+        try? await Task.sleep(for: .milliseconds(UnlockWakePolicy.wakeGestureShiftHoldMilliseconds))
+        if let shiftUp = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_Shift), keyDown: false) {
+            shiftUp.type = .flagsChanged
+            shiftUp.flags = []
+            shiftUp.post(tap: .cghidEventTap)
+        }
+    }
+
+    /// Wakes the display if needed, dismisses any active screensaver, waits for the lock screen
+    /// password field to focus, switches to an ASCII-capable keyboard source, types the stored
+    /// password, and presses Return.
     public func performAutoUnlock(password: String) async -> AutoUnlockAttemptResult {
         guard !password.isEmpty else {
             return .emptyPassword
@@ -149,8 +217,20 @@ public final class MacSystemBridge: NSObject, CLLocationManagerDelegate {
         guard AXIsProcessTrusted() else {
             return .missingAccessibility
         }
+        guard !isUnlockInProgress else {
+            return .alreadyInProgress
+        }
+        guard isScreenCurrentlyLocked else {
+            return .alreadyUnlocked
+        }
 
-        let wasDisplayAsleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
+        isUnlockInProgress = true
+        defer { isUnlockInProgress = false }
+
+        let wasDisplayAsleep = isAnyActiveDisplayAsleep()
+        let wasScreenSaverActive = isScreenSaverActive()
+        let idleSecondsBeforeWake = secondsSinceLastUserInput()
+
         wakeDisplay()
         defer { releaseWakeAssertion() }
 
@@ -163,7 +243,38 @@ public final class MacSystemBridge: NSObject, CLLocationManagerDelegate {
             }
         }
 
-        await typePasswordAndSubmit(password, waitMilliseconds: wasDisplayAsleep ? 700 : 400)
+        let source = CGEventSource(stateID: .hidSystemState)
+        await postWakeAndFocusGesture(source: source)
+
+        if wasScreenSaverActive {
+            var elapsedMilliseconds = 0
+            let stepMilliseconds = UnlockWakePolicy.screenSaverDismissPollIntervalMilliseconds
+            while elapsedMilliseconds < UnlockWakePolicy.screenSaverDismissPollTimeoutMilliseconds,
+                  isScreenSaverActive() {
+                try? await Task.sleep(for: .milliseconds(stepMilliseconds))
+                elapsedMilliseconds += stepMilliseconds
+            }
+            let postDismissWait = max(
+                UnlockWakePolicy.postScreenSaverDismissSettleMilliseconds,
+                wasDisplayAsleep ? max(0, UnlockWakePolicy.displayAsleepSettleMilliseconds - elapsedMilliseconds) : 0
+            )
+            if postDismissWait > 0 {
+                try? await Task.sleep(for: .milliseconds(postDismissWait))
+            }
+        } else {
+            let settleMilliseconds = UnlockWakePolicy.preTypeSettleMilliseconds(
+                wasDisplayAsleep: wasDisplayAsleep,
+                wasScreenSaverActive: wasScreenSaverActive,
+                secondsSinceLastInput: idleSecondsBeforeWake
+            )
+            try? await Task.sleep(for: .milliseconds(settleMilliseconds))
+        }
+
+        guard isScreenCurrentlyLocked else {
+            return .alreadyUnlocked
+        }
+
+        await typePasswordAndSubmit(password, source: source)
         return .submitted
     }
 
@@ -173,31 +284,24 @@ public final class MacSystemBridge: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    private func typePasswordAndSubmit(_ password: String, waitMilliseconds: Int) async {
-        let source = CGEventSource(stateID: .hidSystemState)
-        // Nudge pointer gently so macOS reveals and focuses the lock screen password field.
-        let pos = CGEvent(source: nil)?.location ?? CGPoint(x: 100, y: 100)
-        if let moveOut = CGEvent(
-            mouseEventSource: source,
-            mouseType: .mouseMoved,
-            mouseCursorPosition: CGPoint(x: pos.x + 1, y: pos.y),
-            mouseButton: .left
-        ),
-           let moveBack = CGEvent(
-               mouseEventSource: source,
-               mouseType: .mouseMoved,
-               mouseCursorPosition: pos,
-               mouseButton: .left
-           ) {
-            moveOut.post(tap: .cghidEventTap)
-            moveBack.post(tap: .cghidEventTap)
-        }
-        try? await Task.sleep(for: .milliseconds(waitMilliseconds))
-
+    private func typePasswordAndSubmit(_ password: String, source: CGEventSource?) async {
         switchToASCIICapableInputSource()
-        postKeyTap(CGKeyCode(kVK_ANSI_A), flags: .maskCommand, source: source)
-        postKeyTap(CGKeyCode(kVK_Delete), flags: [], source: source)
-        try? await Task.sleep(for: .milliseconds(40))
+        try? await Task.sleep(for: .milliseconds(UnlockWakePolicy.inputSourceSwitchSettleMilliseconds))
+
+        await postKeyTap(
+            CGKeyCode(kVK_ANSI_A),
+            flags: .maskCommand,
+            holdMilliseconds: UnlockWakePolicy.keyHoldMilliseconds,
+            source: source
+        )
+        try? await Task.sleep(for: .milliseconds(UnlockWakePolicy.clearSelectToDeleteMilliseconds))
+        await postKeyTap(
+            CGKeyCode(kVK_Delete),
+            flags: [],
+            holdMilliseconds: UnlockWakePolicy.keyHoldMilliseconds,
+            source: source
+        )
+        try? await Task.sleep(for: .milliseconds(UnlockWakePolicy.postClearSettleMilliseconds))
 
         for character in password {
             let utf16 = Array(String(character).utf16)
@@ -206,22 +310,35 @@ public final class MacSystemBridge: NSObject, CLLocationManagerDelegate {
                 keyDown.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: utf16)
                 keyDown.post(tap: .cghidEventTap)
             }
+            try? await Task.sleep(for: .milliseconds(UnlockWakePolicy.characterHoldMilliseconds))
             if let keyUp = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false) {
                 keyUp.flags = []
-                keyUp.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: utf16)
                 keyUp.post(tap: .cghidEventTap)
             }
-            try? await Task.sleep(for: .milliseconds(12))
+            try? await Task.sleep(for: .milliseconds(UnlockWakePolicy.characterIntervalMilliseconds))
         }
 
-        try? await Task.sleep(for: .milliseconds(60))
-        postKeyTap(CGKeyCode(kVK_Return), flags: [], source: source)
+        try? await Task.sleep(for: .milliseconds(UnlockWakePolicy.preSubmitSettleMilliseconds))
+        await postKeyTap(
+            CGKeyCode(kVK_Return),
+            flags: [],
+            holdMilliseconds: UnlockWakePolicy.returnHoldMilliseconds,
+            source: source
+        )
     }
 
-    private func postKeyTap(_ keyCode: CGKeyCode, flags: CGEventFlags = [], source: CGEventSource?) {
+    private func postKeyTap(
+        _ keyCode: CGKeyCode,
+        flags: CGEventFlags = [],
+        holdMilliseconds: Int = UnlockWakePolicy.keyHoldMilliseconds,
+        source: CGEventSource?
+    ) async {
         if let keyDown = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true) {
             keyDown.flags = flags
             keyDown.post(tap: .cghidEventTap)
+        }
+        if holdMilliseconds > 0 {
+            try? await Task.sleep(for: .milliseconds(holdMilliseconds))
         }
         if let keyUp = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false) {
             keyUp.flags = flags

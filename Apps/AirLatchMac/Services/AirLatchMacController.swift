@@ -863,8 +863,10 @@ public final class AirLatchMacController {
                 Task { [weak self] in
                     guard let self else { return }
                     switch await self.systemBridge.performAutoUnlock(password: password) {
-                    case .submitted:
+                    case .submitted, .alreadyInProgress:
                         break
+                    case .alreadyUnlocked:
+                        _ = self.stateMachine.handle(.abortPendingUnlockAttempt(suppressCurrentApproach: false))
                     case .displayAsleep:
                         _ = self.stateMachine.handle(.abortPendingUnlockAttempt(suppressCurrentApproach: true))
                     case .missingAccessibility:
