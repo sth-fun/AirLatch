@@ -39,6 +39,96 @@ func htmlEscape(_ value: String) -> String {
         .replacingOccurrences(of: "\"", with: "&quot;")
 }
 
+enum PosterLocale: String, CaseIterable {
+    case enUS = "en-US"
+    case zhHans = "zh-Hans"
+    case zhHant = "zh-Hant"
+    case ja = "ja"
+
+    var folderName: String { rawValue }
+
+    var catalogKey: String {
+        switch self {
+        case .enUS: return "en"
+        case .zhHans, .zhHant, .ja: return rawValue
+        }
+    }
+
+    var htmlLang: String {
+        switch self {
+        case .enUS: return "en"
+        case .zhHans, .zhHant, .ja: return rawValue
+        }
+    }
+
+    var isCJK: Bool { self != .enUS }
+
+    var fontFamily: String {
+        switch self {
+        case .enUS:
+            return #"-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", sans-serif"#
+        case .zhHans:
+            return #"-apple-system, BlinkMacSystemFont, "PingFang SC", "SF Pro Display", "SF Pro Text", sans-serif"#
+        case .zhHant:
+            return #"-apple-system, BlinkMacSystemFont, "PingFang TC", "SF Pro Display", "SF Pro Text", sans-serif"#
+        case .ja:
+            return #"-apple-system, BlinkMacSystemFont, "Hiragino Sans", "SF Pro Display", "SF Pro Text", sans-serif"#
+        }
+    }
+}
+
+struct StringCatalog {
+    private let entries: [String: [String: String]]
+
+    init(fileURL: URL) throws {
+        let data = try Data(contentsOf: fileURL)
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let strings = root["strings"] as? [String: Any]
+        else {
+            throw NSError(domain: "AirLatchAssets", code: 7, userInfo: [
+                NSLocalizedDescriptionKey: "Invalid String Catalog format at \(fileURL.path)"
+            ])
+        }
+
+        var parsed: [String: [String: String]] = [:]
+        for (key, rawEntry) in strings {
+            guard let entry = rawEntry as? [String: Any],
+                  let localizations = entry["localizations"] as? [String: Any]
+            else { continue }
+
+            var localeMap: [String: String] = [:]
+            for (locale, rawLoc) in localizations {
+                if let locDict = rawLoc as? [String: Any],
+                   let unit = locDict["stringUnit"] as? [String: Any],
+                   let value = unit["value"] as? String {
+                    localeMap[locale] = value
+                }
+            }
+            parsed[key] = localeMap
+        }
+        self.entries = parsed
+    }
+
+    func text(_ key: String, locale: PosterLocale) -> String {
+        if locale == .enUS {
+            return key
+        }
+        if let translated = entries[key]?[locale.catalogKey], !translated.isEmpty {
+            return translated
+        }
+        fputs("Warning: Missing \(locale.catalogKey) translation for key '\(key)'\n", stderr)
+        return key
+    }
+
+    func format(_ key: String, arg: String, locale: PosterLocale) -> String {
+        let template = text(key, locale: locale)
+        if template.contains("%1$@") {
+            return template.replacingOccurrences(of: "%1$@", with: arg)
+        }
+        return template.replacingOccurrences(of: "%@", with: arg)
+    }
+}
+
 // MARK: - Offscreen WebKit Renderer
 
 @MainActor
@@ -289,6 +379,44 @@ func sfChevronUpDown(color: String = "currentColor", size: Int = 12) -> String {
     """
 }
 
+func sfIconClipboard(color: String = "currentColor", size: Int = 16) -> String {
+    """
+    <svg width="\(size)" height="\(size)" viewBox="0 0 24 24" fill="none" stroke="\(color)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="8" y="2" width="8" height="4" rx="1"></rect>
+      <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
+    </svg>
+    """
+}
+
+func sfIconGlobe(color: String = "currentColor", size: Int = 14) -> String {
+    """
+    <svg width="\(size)" height="\(size)" viewBox="0 0 24 24" fill="none" stroke="\(color)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="10"></circle>
+      <path d="M2 12h20"></path>
+      <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+    </svg>
+    """
+}
+
+func sfIconCopy(color: String = "currentColor", size: Int = 15) -> String {
+    """
+    <svg width="\(size)" height="\(size)" viewBox="0 0 24 24" fill="none" stroke="\(color)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+    </svg>
+    """
+}
+
+func sfIconShare(color: String = "currentColor", size: Int = 15) -> String {
+    """
+    <svg width="\(size)" height="\(size)" viewBox="0 0 24 24" fill="none" stroke="\(color)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
+      <polyline points="16 6 12 2 8 6"></polyline>
+      <line x1="12" y1="2" x2="12" y2="15"></line>
+    </svg>
+    """
+}
+
 /// Faithful HTML mirror of `MenuBarView` (dark macOS appearance).
 func macMenuBarPopoverHTML(macIconURI: String, widthPx: Int = 376, showExtraDevice: Bool = true) -> String {
     let extraSection = showExtraDevice ? """
@@ -459,7 +587,16 @@ enum IOSScreenVariant {
     case privacySecurity
 }
 
-func iosScreenHTML(iosIconURI: String, variant: IOSScreenVariant) -> String {
+func iosScreenHTML(
+    iosIconURI: String,
+    variant: IOSScreenVariant,
+    locale: PosterLocale,
+    iosCatalog: StringCatalog,
+    posterCatalog: StringCatalog
+) -> String {
+    let t = { (key: String) in htmlEscape(iosCatalog.text(key, locale: locale)) }
+    let p = { (key: String) in htmlEscape(posterCatalog.text(key, locale: locale)) }
+
     let isLight = (variant == .remoteLight)
     let text = isLight ? "#0F172A" : "#F5F7FA"
     let muted = isLight ? "rgba(15,23,42,0.65)" : "rgba(232,238,248,0.65)"
@@ -473,14 +610,14 @@ func iosScreenHTML(iosIconURI: String, variant: IOSScreenVariant) -> String {
     let badgeHTML: String
     switch variant {
     case .onboardingQR:
-        badgeHTML = #"<span class="pill pill-muted" style="font-size:12px;padding:5px 11px;">Not Paired</span>"#
+        badgeHTML = #"<span class="pill pill-muted" style="font-size:12px;padding:5px 11px;">\#(t("Not Paired"))</span>"#
     default:
         let pillCls = isLight ? "pill-green-light" : "pill-green"
-        badgeHTML = #"<span class="pill \#(pillCls)" style="font-size:12px;padding:5px 11px;">Connected</span>"#
+        badgeHTML = #"<span class="pill \#(pillCls)" style="font-size:12px;padding:5px 11px;">\#(t("Connected"))</span>"#
     }
 
     let header = """
-    <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 20px 14px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 18px 12px;">
       <div style="display:flex;align-items:center;gap:10px;">
         <img src="\(iosIconURI)" style="width:28px;height:28px;border-radius:7px;display:block;" />
         <span style="font-size:19px;font-weight:700;color:\(text);">AirLatch</span>
@@ -492,104 +629,143 @@ func iosScreenHTML(iosIconURI: String, variant: IOSScreenVariant) -> String {
     let bodyHTML: String
     switch variant {
     case .onboardingQR:
+        let actionBtnFont = locale.isCJK ? "12.5px" : "13px"
         bodyHTML = """
-        <div style="padding:10px 18px 20px;display:flex;flex-direction:column;gap:15px;">
-          <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:24px;padding:28px 22px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:18px;">
-            <div style="position:relative;width:116px;height:116px;display:flex;align-items:center;justify-content:center;">
+        <div style="padding:4px 16px 14px;display:flex;flex-direction:column;gap:12px;">
+          <!-- Card 1: Pair with Your Mac -->
+          <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:22px;padding:20px 18px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:13px;">
+            <div style="position:relative;width:88px;height:88px;display:flex;align-items:center;justify-content:center;">
               <div style="position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle, rgba(16,185,129,0.28) 0%, rgba(16,185,129,0.06) 55%, transparent 72%);"></div>
-              <div style="position:absolute;inset:12px;border-radius:50%;border:1.5px solid rgba(16,185,129,0.38);"></div>
-              <img src="\(iosIconURI)" style="width:68px;height:68px;border-radius:16px;position:relative;box-shadow:0 12px 28px rgba(16,185,129,0.26);" />
+              <div style="position:absolute;inset:9px;border-radius:50%;border:1.5px solid rgba(16,185,129,0.38);"></div>
+              <img src="\(iosIconURI)" style="width:58px;height:58px;border-radius:14px;position:relative;box-shadow:0 12px 26px rgba(16,185,129,0.26);" />
             </div>
 
-            <div style="display:flex;flex-direction:column;gap:7px;">
-              <div style="font-size:20px;font-weight:700;color:\(text);">Pair with Your Mac</div>
-              <div style="font-size:13.5px;line-height:1.45;color:\(muted);">Local encrypted Bluetooth proximity — zero cloud servers, instant lock &amp; unlock.</div>
+            <div style="display:flex;flex-direction:column;gap:5px;">
+              <div style="font-size:18px;font-weight:700;color:\(text);">\(t("Pair with Your Mac"))</div>
+              <div style="font-size:\(locale.isCJK ? "12px" : "12.5px");line-height:1.4;color:\(muted);text-wrap:balance;">\(t("Local encrypted Bluetooth proximity — zero cloud servers, instant lock & unlock."))</div>
             </div>
 
-            <div style="width:100%;display:flex;flex-direction:column;gap:11px;margin-top:4px;">
-              <div style="width:100%;padding:14px;border-radius:14px;background:#10B981;color:#042F2E;font-size:14.5px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;">
-                \(sfIconQR(color: "#042F2E", size: 17))
-                <span>Scan Mac QR Code</span>
+            <div style="width:100%;display:flex;flex-direction:column;gap:8px;margin-top:2px;">
+              <div style="width:100%;padding:11.5px 12px;border-radius:13px;background:#10B981;color:#042F2E;font-size:13.5px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:7px;">
+                \(sfIconQR(color: "#042F2E", size: 16))
+                <span>\(t("Scan Mac QR Code"))</span>
               </div>
-              <div style="width:100%;padding:14px;border-radius:14px;background:\(ctrlBg);color:\(text);font-size:14.5px;font-weight:600;display:flex;align-items:center;justify-content:center;">
-                Paste Pairing Link
+              <div style="width:100%;padding:11.5px 12px;border-radius:13px;background:\(ctrlBg);color:\(text);font-size:13.5px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:7px;">
+                \(sfIconClipboard(color: text, size: 15))
+                <span>\(t("Paste Pairing Link"))</span>
               </div>
             </div>
           </div>
 
-          <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:11px;">
-            <div style="font-size:11px;font-weight:700;letter-spacing:0.6px;color:\(muted);">MANUAL PAIRING LINK</div>
-            <div style="display:flex;gap:9px;align-items:center;">
-              <div style="flex:1;padding:11px 13px;border-radius:11px;background:\(ctrlBg);border:1px solid \(hairline);font-size:12.5px;color:\(muted);white-space:nowrap;overflow:hidden;">airlatch://pair?v=1&amp;data=eyJr...</div>
-              <div style="padding:11px 16px;border-radius:11px;background:#10B981;color:#042F2E;font-size:13px;font-weight:700;">Pair</div>
+          <!-- Card 2: Need the Mac App? -->
+          <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:20px;padding:15px 16px;display:flex;flex-direction:column;gap:10px;">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <div style="width:34px;height:34px;border-radius:10px;background:\(ctrlBg);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                \(sfIconLaptop(color: text, size: 17))
+              </div>
+              <div style="min-width:0;">
+                <div style="font-size:14px;font-weight:600;color:\(text);">\(t("Need the Mac App?"))</div>
+                <div style="font-size:11.5px;color:\(muted);margin-top:1px;">\(t("Free & open source · macOS 14+"))</div>
+              </div>
+            </div>
+
+            <div style="font-size:\(locale.isCJK ? "11.5px" : "12px");line-height:1.4;color:\(muted);text-wrap:pretty;">
+              \(t("Open this link on your Mac to install AirLatch, then go to Settings → Devices to scan the pairing QR code."))
+            </div>
+
+            <div style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;background:\(ctrlBg);border:1px solid \(hairline);">
+              \(sfIconGlobe(color: emeraldText, size: 13))
+              <span class="mono" style="font-size:12.5px;font-weight:600;color:\(text);">airlatch.sthfun.app</span>
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <div style="padding:9px 10px;border-radius:11px;background:\(ctrlBg);color:\(text);font-size:\(actionBtnFont);font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;">
+                \(sfIconCopy(color: text, size: 14))
+                <span>\(t("Copy Link"))</span>
+              </div>
+              <div style="padding:9px 10px;border-radius:11px;background:\(ctrlBg);color:\(text);font-size:\(actionBtnFont);font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;">
+                \(sfIconShare(color: text, size: 14))
+                <span>\(t("Send to Mac"))</span>
+              </div>
             </div>
           </div>
 
-          <div style="text-align:center;font-size:12px;line-height:1.45;color:\(subtle);padding:6px 14px 0;">
-            Out-of-band pairing over local Bluetooth LE. No user accounts, analytics, or cloud servers.
+          <!-- Card 3: Manual Pairing Link -->
+          <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:19px;padding:13px 16px;display:flex;flex-direction:column;gap:9px;">
+            <div style="font-size:11px;font-weight:600;letter-spacing:0.5px;color:\(muted);">\(t("MANUAL PAIRING LINK"))</div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <div class="mono" style="flex:1;min-width:0;padding:9px 12px;border-radius:10px;background:\(ctrlBg);border:1px solid \(hairline);font-size:12px;color:\(muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">airlatch://pair?v=1&amp;data=eyJr...</div>
+              <div style="padding:9px 14px;border-radius:10px;background:#10B981;color:#042F2E;font-size:13px;font-weight:700;white-space:nowrap;flex-shrink:0;">\(t("Pair"))</div>
+            </div>
           </div>
         </div>
         """
 
     case .mode3Confirm:
+        let faceIDLabel = iosCatalog.text("Face ID", locale: locale)
+        let promptText = htmlEscape(iosCatalog.format("You're back near your desk. Tap Unlock to authenticate with %@.", arg: faceIDLabel, locale: locale))
+        let reqEveryTime = htmlEscape(iosCatalog.format("Require %@ Every Time", arg: faceIDLabel, locale: locale))
+        let btnCols = locale.isCJK ? "0.78fr 1.42fr" : "1fr 1.25fr"
+        let btnFont = locale.isCJK ? "12.5px" : "13.5px"
+
         bodyHTML = """
-        <div style="padding:4px 18px 14px;display:flex;flex-direction:column;gap:11px;">
-          <div style="background:\(cardBg);border:1.5px solid rgba(245,158,11,0.52);border-radius:22px;padding:18px;box-shadow:0 0 42px rgba(245,158,11,0.18);display:flex;flex-direction:column;gap:13px;">
+        <div style="padding:4px 16px 14px;display:flex;flex-direction:column;gap:10px;">
+          <div style="background:\(cardBg);border:1.5px solid rgba(245,158,11,0.52);border-radius:22px;padding:16px;box-shadow:0 0 42px rgba(245,158,11,0.18);display:flex;flex-direction:column;gap:11px;">
             <div style="display:flex;align-items:center;justify-content:space-between;">
-              <span style="font-size:11.5px;font-weight:700;letter-spacing:0.5px;color:#F59E0B;">UNLOCK REQUEST</span>
+              <span style="font-size:11.5px;font-weight:700;letter-spacing:0.5px;color:#F59E0B;">\(t("UNLOCK REQUEST"))</span>
               <span class="pill pill-amber" style="font-size:11.5px;padding:3px 9px;">14s</span>
             </div>
-            <div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:2px 0;">
-              <div style="width:52px;height:52px;border-radius:15px;background:rgba(245,158,11,0.18);display:flex;align-items:center;justify-content:center;">
-                \(sfIconLaptop(color: "#F59E0B", size: 25))
+            <div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:7px;padding:2px 0;">
+              <div style="width:48px;height:48px;border-radius:14px;background:rgba(245,158,11,0.18);display:flex;align-items:center;justify-content:center;">
+                \(sfIconLaptop(color: "#F59E0B", size: 24))
               </div>
               <div style="font-size:16px;font-weight:700;color:\(text);">MacBook Pro</div>
-              <div style="font-size:12.5px;line-height:1.4;color:\(muted);">You're back near your desk. Tap Unlock to authenticate with Face ID.</div>
+              <div style="font-size:12px;line-height:1.4;color:\(muted);">\(promptText)</div>
             </div>
-            <div style="display:grid;grid-template-columns:1fr 1.25fr;gap:9px;">
-              <div style="padding:11px;border-radius:12px;background:\(ctrlBg);text-align:center;font-size:13.5px;font-weight:600;color:\(text);">Ignore</div>
-              <div style="padding:11px;border-radius:12px;background:#10B981;color:#042F2E;display:flex;align-items:center;justify-content:center;gap:7px;font-size:13.5px;font-weight:700;">
-                \(sfIconFaceID(color: "#042F2E", size: 16))
-                <span>Unlock Mac</span>
+            <div style="display:grid;grid-template-columns:\(btnCols);gap:9px;">
+              <div style="padding:10.5px 8px;border-radius:12px;background:\(ctrlBg);text-align:center;font-size:\(btnFont);font-weight:600;color:\(text);white-space:nowrap;">\(t("Ignore"))</div>
+              <div style="padding:10.5px 10px;border-radius:12px;background:#10B981;color:#042F2E;display:flex;align-items:center;justify-content:center;gap:6px;font-size:\(btnFont);font-weight:700;white-space:nowrap;">
+                \(sfIconFaceID(color: "#042F2E", size: 15))
+                <span>\(t("Unlock Mac"))</span>
               </div>
             </div>
           </div>
 
-          <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:19px;padding:14px 16px;display:flex;align-items:center;gap:12px;background-image:radial-gradient(circle at top, rgba(16,185,129,0.18), transparent 70%);">
-            <div style="width:42px;height:42px;border-radius:12px;background:\(ctrlBg);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-              \(sfIconLaptop(color: text, size: 20))
+          <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:19px;padding:13px 15px;display:flex;align-items:center;gap:12px;background-image:radial-gradient(circle at top, rgba(16,185,129,0.18), transparent 70%);">
+            <div style="width:40px;height:40px;border-radius:12px;background:\(ctrlBg);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+              \(sfIconLaptop(color: text, size: 19))
             </div>
             <div style="flex:1;min-width:0;">
               <div style="font-size:14.5px;font-weight:600;color:\(text);">MacBook Pro</div>
-              <div style="font-size:12px;color:\(muted);margin-top:2px;">1.1 m · Confirm</div>
+              <div style="font-size:12px;color:\(muted);margin-top:2px;">1.1 m · \(t("Confirm"))</div>
             </div>
-            <span class="pill pill-amber" style="font-size:11.5px;padding:4px 9px;">Locked</span>
+            <span class="pill pill-amber" style="font-size:11.5px;padding:4px 9px;">\(t("Locked"))</span>
           </div>
 
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:11px;">
-            <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:17px;padding:13px 14px;display:flex;flex-direction:column;gap:9px;">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:17px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;">
               <div style="width:32px;height:32px;border-radius:10px;background:rgba(245,158,11,0.18);display:flex;align-items:center;justify-content:center;">\(sfIconLock(color: "#F59E0B", size: 15))</div>
-              <div style="font-size:13px;font-weight:600;color:\(text);">Lock Now</div>
+              <div style="font-size:13px;font-weight:600;color:\(text);">\(t("Lock Now"))</div>
             </div>
-            <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:17px;padding:13px 14px;display:flex;flex-direction:column;gap:9px;">
+            <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:17px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;">
               <div style="width:32px;height:32px;border-radius:10px;background:rgba(16,185,129,0.18);display:flex;align-items:center;justify-content:center;">\(sfIconUnlock(color: "#10B981", size: 15))</div>
-              <div style="font-size:13px;font-weight:600;color:\(text);">Unlock Mac</div>
+              <div style="font-size:13px;font-weight:600;color:\(text);">\(t("Unlock Mac"))</div>
             </div>
           </div>
 
-          <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:17px;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;">
-            <span style="font-size:13px;font-weight:600;color:\(text);">Pause Auto-Lock for 30 Minutes</span>
-            <span style="font-size:12px;font-weight:500;color:\(muted);">Snooze</span>
+          <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:17px;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span style="font-size:12.5px;font-weight:600;color:\(text);">\(t("Pause Auto-Lock for 30 Minutes"))</span>
+            <span style="font-size:12px;font-weight:500;color:\(muted);white-space:nowrap;flex-shrink:0;">\(t("Snooze"))</span>
           </div>
 
           <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:19px;overflow:hidden;">
-            <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 16px;">
-              <span style="font-size:13px;font-weight:600;color:\(text);">Keep Active in Background</span>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 16px;">
+              <span style="font-size:13px;font-weight:600;color:\(text);">\(t("Keep Active in Background"))</span>
               <div class="switch-on"></div>
             </div>
             <div style="height:1px;background:\(hairline);"></div>
-            <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 16px;">
-              <span style="font-size:13px;font-weight:600;color:\(text);">Require Face ID Every Time</span>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 16px;">
+              <span style="font-size:13px;font-weight:600;color:\(text);">\(reqEveryTime)</span>
               <div class="switch-on"></div>
             </div>
           </div>
@@ -597,79 +773,85 @@ func iosScreenHTML(iosIconURI: String, variant: IOSScreenVariant) -> String {
         """
 
     case .pairedDark, .remoteLight, .privacySecurity:
+        let faceIDLabel = iosCatalog.text("Face ID", locale: locale)
+        let reqEveryTime = htmlEscape(iosCatalog.format("Require %@ Every Time", arg: faceIDLabel, locale: locale))
         let isLocked = (variant == .remoteLight)
+        let isPrivacy = (variant == .privacySecurity)
         let aura = isLocked ? "rgba(245,158,11,0.22)" : "rgba(16,185,129,0.24)"
-        let heroSub = isLocked ? "4.1 m · Lock Only" : "1.2 m · Confirm"
+        let heroSub = isLocked ? "4.1 m · \(t("Lock Only"))" : "1.2 m · \(t("Confirm"))"
         let statusPill = isLocked
-            ? #"<span class="pill pill-amber-light" style="font-size:12px;padding:4px 10px;">Locked</span>"#
-            : #"<span class="pill pill-green" style="font-size:12px;padding:4px 10px;">Unlocked</span>"#
-        let pauseLeft = isLocked ? "Resume Auto-Lock" : "Pause Auto-Lock for 30 Minutes"
+            ? #"<span class="pill pill-amber-light" style="font-size:12px;padding:4px 10px;">\#(t("Locked"))</span>"#
+            : #"<span class="pill pill-green" style="font-size:12px;padding:4px 10px;">\#(t("Unlocked"))</span>"#
+        let pauseLeft = isLocked ? t("Resume Auto-Lock") : t("Pause Auto-Lock for 30 Minutes")
         let pauseLeftColor = isLocked ? emeraldText : text
-        let pauseRight = isLocked ? "Active" : "Snooze"
+        let pauseRight = isLocked ? t("Active") : t("Snooze")
 
-        let bottomSecurityChips = variant == .privacySecurity ? """
-          <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:12px;">
+        let bottomSecurityChips = isPrivacy ? """
+          <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:19px;padding:14px 15px;display:flex;flex-direction:column;gap:10px;">
             <div style="display:flex;align-items:center;justify-content:space-between;">
-              <span style="font-size:12px;font-weight:700;letter-spacing:0.5px;color:\(muted);">CRYPTOGRAPHY &amp; PRIVACY</span>
-              \(sfIconShield(color: "#10B981", size: 17))
+              <span style="font-size:11.5px;font-weight:700;letter-spacing:0.5px;color:\(muted);">\(p("CRYPTOGRAPHY & PRIVACY"))</span>
+              \(sfIconShield(color: "#10B981", size: 16))
             </div>
-            <div style="display:flex;flex-wrap:wrap;gap:8px;">
-              <span class="pill pill-green" style="font-size:12px;padding:5px 10px;">HMAC-SHA256</span>
-              <span class="pill pill-green" style="font-size:12px;padding:5px 10px;">ChaCha20-Poly1305</span>
-              <span class="pill pill-sky" style="font-size:12px;padding:5px 10px;">Device-Only Keychain</span>
-              <span class="pill pill-muted" style="font-size:12px;padding:5px 10px;">Zero Telemetry</span>
+            <div style="display:flex;flex-wrap:wrap;gap:7px;">
+              <span class="pill pill-green" style="font-size:11.5px;padding:4px 9px;">HMAC-SHA256</span>
+              <span class="pill pill-green" style="font-size:11.5px;padding:4px 9px;">ChaCha20-Poly1305</span>
+              <span class="pill pill-sky" style="font-size:11.5px;padding:4px 9px;">\(p("Device-Only Keychain"))</span>
+              <span class="pill pill-muted" style="font-size:11.5px;padding:4px 9px;">\(p("Zero Telemetry"))</span>
             </div>
             <div style="height:1px;background:\(hairline);"></div>
-            <div style="display:flex;flex-direction:column;gap:10px;font-size:12.5px;">
-              <div style="display:flex;align-items:center;justify-content:space-between;">
-                <span style="color:\(muted);">Keychain Sync</span>
-                <span style="font-weight:600;color:\(text);">Disabled (This Device Only)</span>
+            <div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span style="color:\(muted);">\(p("Keychain Sync"))</span>
+                <span style="font-weight:600;color:\(text);white-space:nowrap;">\(p("Disabled (This Device Only)"))</span>
               </div>
-              <div style="display:flex;align-items:center;justify-content:space-between;">
-                <span style="color:\(muted);">Session Verification</span>
-                <span style="font-weight:600;color:\(text);">Nonce + Timestamp Replay Guard</span>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span style="color:\(muted);">\(p("Session Verification"))</span>
+                <span style="font-weight:600;color:\(text);white-space:nowrap;">\(p("Nonce + Timestamp Replay Guard"))</span>
               </div>
-              <div style="display:flex;align-items:center;justify-content:space-between;">
-                <span style="color:\(muted);">Cloud Servers &amp; Analytics</span>
-                <span style="font-weight:600;color:#10B981;">0 Network Requests</span>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span style="color:\(muted);">\(p("Cloud Servers & Analytics"))</span>
+                <span style="font-weight:600;color:#10B981;white-space:nowrap;">\(p("0 Network Requests"))</span>
               </div>
             </div>
           </div>
 
-          <div style="text-align:center;font-size:13px;font-weight:600;color:#F43F5E;padding:4px 0 0;">Unpair Mac</div>
-          <div style="text-align:center;font-size:11.5px;line-height:1.4;color:\(subtle);padding:0 12px;">Keep AirLatch open in the background so your Mac detects you automatically.</div>
+          <div style="text-align:center;font-size:12.5px;font-weight:600;color:#F43F5E;padding:2px 0 0;">\(t("Unpair Mac"))</div>
+          <div style="text-align:center;font-size:11px;line-height:1.38;color:\(subtle);padding:0 10px;text-wrap:balance;">\(t("Keep AirLatch open in the background (don't swipe it away) so your Mac detects you automatically."))</div>
         """ : """
-          <div style="text-align:center;font-size:13px;font-weight:600;color:#F43F5E;padding:6px 0;">Unpair Mac</div>
-          <div style="text-align:center;font-size:11.5px;line-height:1.4;color:\(subtle);padding:0 12px;">Keep AirLatch open in the background so your Mac detects you automatically.</div>
+          <div style="text-align:center;font-size:13px;font-weight:600;color:#F43F5E;padding:4px 0;">\(t("Unpair Mac"))</div>
+          <div style="text-align:center;font-size:11.5px;line-height:1.4;color:\(subtle);padding:0 12px;text-wrap:balance;">\(t("Keep AirLatch open in the background (don't swipe it away) so your Mac detects you automatically."))</div>
         """
 
-        let tilesOrFocus = variant == .privacySecurity ? """
-          <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:19px;padding:15px 17px;display:flex;align-items:center;justify-content:space-between;">
-            <span style="font-size:13.5px;font-weight:600;color:\(pauseLeftColor);">\(pauseLeft)</span>
-            <span style="font-size:12.5px;font-weight:500;color:\(muted);">\(pauseRight)</span>
+        let tilesOrFocus = isPrivacy ? """
+          <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:18px;padding:13px 16px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span style="font-size:13px;font-weight:600;color:\(pauseLeftColor);">\(pauseLeft)</span>
+            <span style="font-size:12px;font-weight:500;color:\(muted);white-space:nowrap;flex-shrink:0;">\(pauseRight)</span>
           </div>
         """ : """
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-            <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:19px;padding:16px;display:flex;flex-direction:column;gap:12px;">
+            <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:19px;padding:15px 16px;display:flex;flex-direction:column;gap:11px;">
               <div style="width:36px;height:36px;border-radius:11px;background:rgba(245,158,11,0.18);display:flex;align-items:center;justify-content:center;">\(sfIconLock(color: "#F59E0B", size: 17))</div>
-              <div style="font-size:14px;font-weight:600;color:\(text);">Lock Now</div>
+              <div style="font-size:13.5px;font-weight:600;color:\(text);">\(t("Lock Now"))</div>
             </div>
-            <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:19px;padding:16px;display:flex;flex-direction:column;gap:12px;">
+            <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:19px;padding:15px 16px;display:flex;flex-direction:column;gap:11px;">
               <div style="width:36px;height:36px;border-radius:11px;background:rgba(16,185,129,0.18);display:flex;align-items:center;justify-content:center;">\(sfIconUnlock(color: "#10B981", size: 17))</div>
-              <div style="font-size:14px;font-weight:600;color:\(text);">Unlock Mac</div>
+              <div style="font-size:13.5px;font-weight:600;color:\(text);">\(t("Unlock Mac"))</div>
             </div>
           </div>
 
-          <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:19px;padding:15px 17px;display:flex;align-items:center;justify-content:space-between;">
-            <span style="font-size:13.5px;font-weight:600;color:\(pauseLeftColor);">\(pauseLeft)</span>
-            <span style="font-size:12.5px;font-weight:500;color:\(muted);">\(pauseRight)</span>
+          <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:19px;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span style="font-size:13px;font-weight:600;color:\(pauseLeftColor);">\(pauseLeft)</span>
+            <span style="font-size:12px;font-weight:500;color:\(muted);white-space:nowrap;flex-shrink:0;">\(pauseRight)</span>
           </div>
         """
 
+        let stackGap = isPrivacy ? "10px" : "13px"
+        let prefPad = isPrivacy ? "11.5px 16px" : "13.5px 16px"
+
         bodyHTML = """
-        <div style="padding:4px 18px 18px;display:flex;flex-direction:column;gap:14px;">
-          <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:21px;padding:17px;display:flex;align-items:center;gap:12px;background-image:radial-gradient(circle at top, \(aura), transparent 72%);">
-            <div style="width:48px;height:48px;border-radius:14px;background:\(ctrlBg);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+        <div style="padding:4px 16px 14px;display:flex;flex-direction:column;gap:\(stackGap);">
+          <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:21px;padding:\(isPrivacy ? "14px 16px" : "16px");display:flex;align-items:center;gap:12px;background-image:radial-gradient(circle at top, \(aura), transparent 72%);">
+            <div style="width:46px;height:46px;border-radius:14px;background:\(ctrlBg);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
               \(sfIconLaptop(color: text, size: 22))
             </div>
             <div style="flex:1;min-width:0;">
@@ -681,19 +863,19 @@ func iosScreenHTML(iosIconURI: String, variant: IOSScreenVariant) -> String {
 
           \(tilesOrFocus)
 
-          <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:21px;overflow:hidden;">
-            <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px;">
-              <span style="font-size:13.5px;font-weight:600;color:\(text);">Keep Active in Background</span>
+          <div style="background:\(cardBg);border:1px solid \(cardBorder);border-radius:20px;overflow:hidden;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:\(prefPad);">
+              <span style="font-size:13px;font-weight:600;color:\(text);">\(t("Keep Active in Background"))</span>
               <div class="switch-on"></div>
             </div>
             <div style="height:1px;background:\(hairline);"></div>
-            <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px;">
-              <span style="font-size:13.5px;font-weight:600;color:\(text);">Require Face ID Every Time</span>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:\(prefPad);">
+              <span style="font-size:13px;font-weight:600;color:\(text);">\(reqEveryTime)</span>
               <div class="switch-on"></div>
             </div>
             <div style="height:1px;background:\(hairline);"></div>
-            <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px;">
-              <span style="font-size:13.5px;font-weight:600;color:\(text);">Notify When Mac Auto-Locks</span>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:\(prefPad);">
+              <span style="font-size:13px;font-weight:600;color:\(text);">\(t("Notify When Mac Auto-Locks"))</span>
               <div class="switch-on"></div>
             </div>
           </div>
@@ -713,7 +895,12 @@ func iosScreenHTML(iosIconURI: String, variant: IOSScreenVariant) -> String {
 
 // MARK: - Scene Builders
 
-func makeHeroShowcaseHTML(macIconURI: String, iosIconURI: String) -> String {
+func makeHeroShowcaseHTML(
+    macIconURI: String,
+    iosIconURI: String,
+    iosCatalog: StringCatalog,
+    posterCatalog: StringCatalog
+) -> String {
     let menuBar = macMenuBarPopoverHTML(macIconURI: macIconURI, widthPx: 416, showExtraDevice: true)
     let hud = macCountdownHUDHTML(widthPx: 468)
     let phone = iphoneFrameHTML(
@@ -721,7 +908,13 @@ func makeHeroShowcaseHTML(macIconURI: String, iosIconURI: String) -> String {
         frameHeight: 988,
         isLightScreen: false,
         scale: 1.15,
-        screenHTML: iosScreenHTML(iosIconURI: iosIconURI, variant: .pairedDark)
+        screenHTML: iosScreenHTML(
+            iosIconURI: iosIconURI,
+            variant: .pairedDark,
+            locale: .enUS,
+            iosCatalog: iosCatalog,
+            posterCatalog: posterCatalog
+        )
     )
 
     return """
@@ -1083,43 +1276,58 @@ func makeMacOverviewHTML(macIconURI: String) -> String {
 
 func makeAppStorePosterHTML(
     iosIconURI: String,
-    kicker: String,
-    kickerColor: String,
-    headlineLine1: String,
-    headlineLine2: String,
-    subtitle: String,
-    accentGlow: String,
-    variant: IOSScreenVariant,
+    poster: PosterDefinition,
+    locale: PosterLocale,
+    iosCatalog: StringCatalog,
+    posterCatalog: StringCatalog,
     canvasWidth: Int
 ) -> String {
     let factor = Double(canvasWidth) / 1320.0
-    let padTop = Int(round(132.0 * factor))
+    let padTop = Int(round((locale.isCJK ? 136.0 : 132.0) * factor))
     let padSide = Int(round(92.0 * factor))
     let padBottom = Int(round(84.0 * factor))
     let kickerSize = Int(round(28.0 * factor))
-    let h1Size = Int(round(100.0 * factor))
-    let subSize = Int(round(38.0 * factor))
+    let h1Size = Int(round((locale.isCJK ? 86.0 : 100.0) * factor))
+    let h1LineHeight = locale.isCJK ? "1.18" : "1.06"
+    let h1Tracking = locale.isCJK ? "-0.015em" : "-0.036em"
+    let subSize = Int(round((locale.isCJK ? 32.0 : 38.0) * factor))
+    let subLineHeight = locale.isCJK ? "1.48" : "1.42"
+    let kickerTransform = locale.isCJK ? "none" : "uppercase"
+    let kickerTracking = locale.isCJK ? "3px" : "2.4px"
     let copyGap = Int(round(26.0 * factor))
-    let copyMaxW = Int(round(1100.0 * factor))
-    let subMaxW = Int(round(980.0 * factor))
+    let copyMaxW = Int(round((locale.isCJK ? 1140.0 : 1120.0) * factor))
+    let subMaxW = Int(round((locale.isCJK ? 1080.0 : 990.0) * factor))
+
+    let kicker = posterCatalog.text(poster.kicker, locale: locale)
+    let headlineLine1 = posterCatalog.text(poster.headlineLine1, locale: locale)
+    let headlineLine2 = posterCatalog.text(poster.headlineLine2, locale: locale)
+    let subtitle = posterCatalog.text(poster.subtitle, locale: locale)
+
     let phone = iphoneFrameHTML(
         frameWidth: Int(round(1020.0 * factor)),
         frameHeight: Int(round(2080.0 * factor)),
-        isLightScreen: (variant == .remoteLight),
+        isLightScreen: (poster.variant == .remoteLight),
         scale: 2.38 * factor,
-        screenHTML: iosScreenHTML(iosIconURI: iosIconURI, variant: variant)
+        screenHTML: iosScreenHTML(
+            iosIconURI: iosIconURI,
+            variant: poster.variant,
+            locale: locale,
+            iosCatalog: iosCatalog,
+            posterCatalog: posterCatalog
+        )
     )
 
     return """
     <!doctype html>
-    <html>
+    <html lang="\(locale.htmlLang)">
     <head>
       <meta charset="utf-8" />
       <style>
         \(baseCSS)
         body {
+          font-family: \(locale.fontFamily);
           background:
-            radial-gradient(960px 840px at 50% 18%, \(accentGlow), transparent 64%),
+            radial-gradient(960px 840px at 50% 18%, \(poster.accentGlow), transparent 64%),
             radial-gradient(880px 760px at 50% 84%, rgba(16,185,129,0.12), transparent 65%),
             linear-gradient(180deg, #0D1420 0%, #070A0F 58%, #05070B 100%);
           color: #F5F7FA;
@@ -1132,11 +1340,11 @@ func makeAppStorePosterHTML(
     </head>
     <body>
       <div style="text-align:center;display:flex;flex-direction:column;align-items:center;gap:\(copyGap)px;max-width:\(copyMaxW)px;">
-        <div style="font-size:\(kickerSize)px;font-weight:700;letter-spacing:2.4px;text-transform:uppercase;color:\(kickerColor);">\(htmlEscape(kicker))</div>
-        <h1 style="font-size:\(h1Size)px;font-weight:800;line-height:1.06;letter-spacing:-0.036em;color:#F8FAFC;">
+        <div style="font-size:\(kickerSize)px;font-weight:700;letter-spacing:\(kickerTracking);text-transform:\(kickerTransform);color:\(poster.kickerColor);">\(htmlEscape(kicker))</div>
+        <h1 style="font-size:\(h1Size)px;font-weight:800;line-height:\(h1LineHeight);letter-spacing:\(h1Tracking);color:#F8FAFC;">
           \(htmlEscape(headlineLine1))<br/>\(htmlEscape(headlineLine2))
         </h1>
-        <p style="font-size:\(subSize)px;line-height:1.42;color:rgba(232,238,248,0.74);max-width:\(subMaxW)px;">
+        <p style="font-size:\(subSize)px;line-height:\(subLineHeight);color:rgba(232,238,248,0.74);max-width:\(subMaxW)px;text-wrap:balance;">
           \(htmlEscape(subtitle))
         </p>
       </div>
@@ -1149,7 +1357,7 @@ func makeAppStorePosterHTML(
     """
 }
 
-private struct PosterDefinition {
+struct PosterDefinition {
     let filename: String
     let kicker: String
     let kickerColor: String
@@ -1167,9 +1375,13 @@ func run() async throws {
     let app = NSApplication.shared
     app.setActivationPolicy(.prohibited)
 
+    let screenshotsOnly = CommandLine.arguments.contains("--screenshots-only")
     let repoRoot = resolveRepoRoot()
     let macIconURL = repoRoot.appendingPathComponent("Apps/AirLatchMac/Assets.xcassets/AppIcon.appiconset/icon_512x512@2x.png")
     let iosIconURL = repoRoot.appendingPathComponent("Apps/AirLatchiOS/Assets.xcassets/AppIcon.appiconset/icon_1024.png")
+
+    let iosCatalog = try StringCatalog(fileURL: repoRoot.appendingPathComponent("Apps/AirLatchiOS/Localizable.xcstrings"))
+    let posterCatalog = try StringCatalog(fileURL: repoRoot.appendingPathComponent("packaging/appstore/screenshot-copy.xcstrings"))
 
     let macIconURI = try base64DataURI(for: macIconURL)
     let iosIconURI = try base64DataURI(for: iosIconURL)
@@ -1214,7 +1426,7 @@ func run() async throws {
             kickerColor: "#10B981",
             headlineLine1: "Pair in seconds",
             headlineLine2: "with a local QR code.",
-            subtitle: "Out-of-band key exchange directly between your Mac and iPhone. No accounts ever.",
+            subtitle: "Install the free Mac app and scan the local QR code — no accounts ever.",
             accentGlow: "rgba(16,185,129,0.22)",
             variant: .onboardingQR
         ),
@@ -1235,46 +1447,54 @@ func run() async throws {
         ("iphone-6.3", 1206, 2622),
     ]
 
-    var specs: [RenderSpec] = [
-        RenderSpec(
-            outputPath: docsDir.appendingPathComponent("hero-showcase.png").path,
-            width: 2080,
-            height: 1260,
-            html: makeHeroShowcaseHTML(macIconURI: macIconURI, iosIconURI: iosIconURI)
-        ),
-        RenderSpec(
-            outputPath: docsDir.appendingPathComponent("social-preview.png").path,
-            width: 1280,
-            height: 640,
-            html: makeSocialPreviewHTML(macIconURI: macIconURI)
-        ),
-        RenderSpec(
-            outputPath: docsDir.appendingPathComponent("macos-overview.png").path,
-            width: 1920,
-            height: 1080,
-            html: makeMacOverviewHTML(macIconURI: macIconURI)
-        ),
-    ]
-
-    for target in posterTargets {
-        let dir = appStoreBaseDir.appendingPathComponent(target.folder)
-        for poster in posters {
-            specs.append(RenderSpec(
-                outputPath: dir.appendingPathComponent(poster.filename).path,
-                width: target.width,
-                height: target.height,
-                html: makeAppStorePosterHTML(
+    var specs: [RenderSpec] = []
+    if !screenshotsOnly {
+        specs.append(contentsOf: [
+            RenderSpec(
+                outputPath: docsDir.appendingPathComponent("hero-showcase.png").path,
+                width: 2080,
+                height: 1260,
+                html: makeHeroShowcaseHTML(
+                    macIconURI: macIconURI,
                     iosIconURI: iosIconURI,
-                    kicker: poster.kicker,
-                    kickerColor: poster.kickerColor,
-                    headlineLine1: poster.headlineLine1,
-                    headlineLine2: poster.headlineLine2,
-                    subtitle: poster.subtitle,
-                    accentGlow: poster.accentGlow,
-                    variant: poster.variant,
-                    canvasWidth: target.width
+                    iosCatalog: iosCatalog,
+                    posterCatalog: posterCatalog
                 )
-            ))
+            ),
+            RenderSpec(
+                outputPath: docsDir.appendingPathComponent("social-preview.png").path,
+                width: 1280,
+                height: 640,
+                html: makeSocialPreviewHTML(macIconURI: macIconURI)
+            ),
+            RenderSpec(
+                outputPath: docsDir.appendingPathComponent("macos-overview.png").path,
+                width: 1920,
+                height: 1080,
+                html: makeMacOverviewHTML(macIconURI: macIconURI)
+            ),
+        ])
+    }
+
+    for locale in PosterLocale.allCases {
+        let localeDir = appStoreBaseDir.appendingPathComponent(locale.folderName)
+        for target in posterTargets {
+            let dir = localeDir.appendingPathComponent(target.folder)
+            for poster in posters {
+                specs.append(RenderSpec(
+                    outputPath: dir.appendingPathComponent(poster.filename).path,
+                    width: target.width,
+                    height: target.height,
+                    html: makeAppStorePosterHTML(
+                        iosIconURI: iosIconURI,
+                        poster: poster,
+                        locale: locale,
+                        iosCatalog: iosCatalog,
+                        posterCatalog: posterCatalog,
+                        canvasWidth: target.width
+                    )
+                ))
+            }
         }
     }
 

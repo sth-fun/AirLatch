@@ -1,0 +1,107 @@
+name: Sync App Store Assets
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Target iOS App Store version (required, e.g. 1.0.1)"
+        required: true
+        type: string
+      mode:
+        description: "Sync mode: dry-run previews diff; apply uploads screenshots and verifies read-back"
+        required: true
+        type: choice
+        default: dry-run
+        options:
+          - dry-run
+          - apply
+      display_types:
+        description: "Screenshot display sizes to sync"
+        required: true
+        type: choice
+        default: iphone-6.9
+        options:
+          - iphone-6.9
+          - all
+          - iphone-6.3
+      locales:
+        description: "Comma-separated locales or 'all' (default: all)"
+        required: false
+        default: all
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: asc-assets-sync-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync iOS Assets (${{ inputs.version }} · ${{ inputs.mode }} · ${{ inputs.display_types }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Validate workflow inputs and secrets
+        env:
+          TARGET_VERSION: ${{ inputs.version }}
+          SYNC_MODE: ${{ inputs.mode }}
+          DISPLAY_TYPES: ${{ inputs.display_types }}
+          LOCALES: ${{ inputs.locales }}
+          ASC_APP_MANAGER_ISSUER_ID: ${{ secrets.ASC_APP_MANAGER_ISSUER_ID || secrets.ASC_ISSUER_ID }}
+          ASC_APP_MANAGER_KEY_ID: ${{ secrets.ASC_APP_MANAGER_KEY_ID }}
+          ASC_APP_MANAGER_PRIVATE_KEY_BASE64: ${{ secrets.ASC_APP_MANAGER_PRIVATE_KEY_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${TARGET_VERSION// }" ]; then
+            echo "ERROR: 'version' input is required (e.g. 1.0.1)." >&2
+            exit 1
+          fi
+          case "$SYNC_MODE" in
+            dry-run|apply) ;;
+            *)
+              echo "ERROR: Unsupported mode '$SYNC_MODE'. Expected dry-run or apply." >&2
+              exit 1
+              ;;
+          esac
+          case "$DISPLAY_TYPES" in
+            iphone-6.9|all|iphone-6.3) ;;
+            *)
+              echo "ERROR: Unsupported display_types '$DISPLAY_TYPES'." >&2
+              exit 1
+              ;;
+          esac
+          if [ -z "${ASC_APP_MANAGER_ISSUER_ID// }" ] || [ -z "${ASC_APP_MANAGER_KEY_ID// }" ] || [ -z "${ASC_APP_MANAGER_PRIVATE_KEY_BASE64// }" ]; then
+            echo "ERROR: Missing App Store Connect App Manager credentials." >&2
+            echo "Configure ASC_ISSUER_ID, ASC_APP_MANAGER_KEY_ID, and ASC_APP_MANAGER_PRIVATE_KEY_BASE64." >&2
+            exit 1
+          fi
+          echo "Using App Manager Key ID: ${ASC_APP_MANAGER_KEY_ID}"
+
+      - name: Sync App Store Connect screenshots
+        env:
+          TARGET_VERSION: ${{ inputs.version }}
+          SYNC_MODE: ${{ inputs.mode }}
+          DISPLAY_TYPES: ${{ inputs.display_types }}
+          LOCALES: ${{ inputs.locales }}
+          ASC_APP_MANAGER_ISSUER_ID: ${{ secrets.ASC_APP_MANAGER_ISSUER_ID || secrets.ASC_ISSUER_ID }}
+          ASC_APP_MANAGER_KEY_ID: ${{ secrets.ASC_APP_MANAGER_KEY_ID }}
+          ASC_APP_MANAGER_PRIVATE_KEY_BASE64: ${{ secrets.ASC_APP_MANAGER_PRIVATE_KEY_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          RESOLVED_LOCALES="${LOCALES:-all}"
+          if [ -z "${RESOLVED_LOCALES// }" ]; then
+            RESOLVED_LOCALES="all"
+          fi
+          python3 scripts/asc_sync_assets.py \
+            --version "$TARGET_VERSION" \
+            --assets-dir packaging/appstore/screenshots \
+            --display-types "$DISPLAY_TYPES" \
+            --locales "$RESOLVED_LOCALES" \
+            "--${SYNC_MODE}"
