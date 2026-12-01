@@ -39,6 +39,14 @@ public struct PermissionDiagnostics: Equatable, Sendable {
     }
 }
 
+/// Outcome of an automated lock-screen password entry attempt.
+public enum AutoUnlockAttemptResult: Equatable, Sendable {
+    case submitted
+    case emptyPassword
+    case missingAccessibility
+    case displayAsleep
+}
+
 /// Destinations inside macOS System Settings.
 public enum SystemSettingsPane: Sendable {
     case bluetooth
@@ -112,10 +120,7 @@ public final class MacSystemBridge: NSObject, CLLocationManagerDelegate {
 
     /// Declares user activity to wake the display prior to password entry.
     public func wakeDisplay() {
-        if let existing = activeWakeAssertionID {
-            IOPMAssertionRelease(existing)
-            activeWakeAssertionID = nil
-        }
+        releaseWakeAssertion()
 
         var assertionID: IOPMAssertionID = 0
         let status = IOPMAssertionDeclareUserActivity(
@@ -128,20 +133,38 @@ public final class MacSystemBridge: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    /// Wakes the display, focuses the lock screen password field, switches to an ASCII-capable
-    /// keyboard source, types the stored password, and presses Return.
-    public func performAutoUnlock(password: String) async -> Bool {
-        guard AXIsProcessTrusted(), !password.isEmpty else {
-            return false
-        }
-
-        await typePasswordAndSubmit(password)
-
-        if let assertionID = activeWakeAssertionID {
-            IOPMAssertionRelease(assertionID)
+    private func releaseWakeAssertion() {
+        if let existing = activeWakeAssertionID {
+            IOPMAssertionRelease(existing)
             activeWakeAssertionID = nil
         }
-        return true
+    }
+
+    /// Wakes the display if needed, waits until it is awake, focuses the lock screen password
+    /// field, switches to an ASCII-capable keyboard source, types the stored password, and presses Return.
+    public func performAutoUnlock(password: String) async -> AutoUnlockAttemptResult {
+        guard !password.isEmpty else {
+            return .emptyPassword
+        }
+        guard AXIsProcessTrusted() else {
+            return .missingAccessibility
+        }
+
+        let wasDisplayAsleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
+        wakeDisplay()
+        defer { releaseWakeAssertion() }
+
+        if wasDisplayAsleep {
+            for _ in 0..<15 where CGDisplayIsAsleep(CGMainDisplayID()) != 0 {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            guard CGDisplayIsAsleep(CGMainDisplayID()) == 0 else {
+                return .displayAsleep
+            }
+        }
+
+        await typePasswordAndSubmit(password, waitMilliseconds: wasDisplayAsleep ? 700 : 400)
+        return .submitted
     }
 
     private func switchToASCIICapableInputSource() {
@@ -150,9 +173,7 @@ public final class MacSystemBridge: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    private func typePasswordAndSubmit(_ password: String) async {
-        wakeDisplay()
-
+    private func typePasswordAndSubmit(_ password: String, waitMilliseconds: Int) async {
         let source = CGEventSource(stateID: .hidSystemState)
         // Nudge pointer gently so macOS reveals and focuses the lock screen password field.
         let pos = CGEvent(source: nil)?.location ?? CGPoint(x: 100, y: 100)
@@ -171,7 +192,7 @@ public final class MacSystemBridge: NSObject, CLLocationManagerDelegate {
             moveOut.post(tap: .cghidEventTap)
             moveBack.post(tap: .cghidEventTap)
         }
-        try? await Task.sleep(for: .milliseconds(500))
+        try? await Task.sleep(for: .milliseconds(waitMilliseconds))
 
         switchToASCIICapableInputSource()
         postKeyTap(CGKeyCode(kVK_ANSI_A), flags: .maskCommand, source: source)
@@ -421,7 +442,8 @@ public final class MacSystemBridge: NSObject, CLLocationManagerDelegate {
         onScreenLocked: @escaping @MainActor @Sendable () -> Void,
         onScreenUnlocked: @escaping @MainActor @Sendable () -> Void,
         onWillSleep: @escaping @MainActor @Sendable () -> Void,
-        onDidWake: @escaping @MainActor @Sendable () -> Void
+        onDidWake: @escaping @MainActor @Sendable () -> Void,
+        onScreensDidWake: (@MainActor @Sendable () -> Void)? = nil
     ) {
         stopObservingSystemEvents()
 
@@ -462,6 +484,15 @@ public final class MacSystemBridge: NSObject, CLLocationManagerDelegate {
                 queue: .main
             ) { _ in
                 Task { @MainActor in onDidWake() }
+            }
+        )
+        workspaceObservers.append(
+            wsCenter.addObserver(
+                forName: NSWorkspace.screensDidWakeNotification,
+                object: nil,
+                queue: .main
+            ) { _ in
+                Task { @MainActor in onScreensDidWake?() }
             }
         )
     }

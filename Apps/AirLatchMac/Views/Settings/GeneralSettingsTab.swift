@@ -51,6 +51,7 @@ struct GeneralSettingsTab: View {
                         Text("Requires your Mac login password and Accessibility permission.")
                             .font(.system(size: 11.5))
                             .foregroundStyle(palette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
 
                         Spacer()
 

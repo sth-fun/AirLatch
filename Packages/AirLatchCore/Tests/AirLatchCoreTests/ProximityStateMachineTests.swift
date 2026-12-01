@@ -537,4 +537,69 @@ struct ProximityStateMachineTests {
         #expect(machine.config.unlockMode == .lockOnly)
         #expect(fail2Tick.contains(.notifyUnlockPasswordLikelyChanged(consecutiveFailures: 2)))
     }
+
+    @Test("Sleep suppresses auto-unlock and clears pending deadline without circuit-breaker penalty")
+    func sleepSuppressesAutoUnlockAndClearsPendingDeadline() {
+        var machine = ProximityStateMachine(
+            config: makeSingleDeviceConfig(unlockMode: .autoUnlock),
+            initialScreenLocked: true
+        )
+
+        _ = machine.handle(.systemWillSleep(at: t0))
+        let sleepEffects = feedSamples(into: &machine, deviceID: iPhoneID, rssi: -55, count: 3, startAt: t0.addingTimeInterval(1))
+        #expect(!sleepEffects.contains(.unlockScreen))
+
+        let wakeAt = t0.addingTimeInterval(10)
+        _ = machine.handle(.systemDidWake(at: wakeAt))
+        let wakeEffects = feedSamples(into: &machine, deviceID: iPhoneID, rssi: -55, count: 2, startAt: wakeAt.addingTimeInterval(1))
+        #expect(wakeEffects.contains(.unlockScreen))
+
+        // Entering sleep cancels the pending unlock deadline before verification expires.
+        _ = machine.handle(.systemWillSleep(at: wakeAt.addingTimeInterval(2)))
+        let afterDeadlineTick = machine.handle(.tick(at: wakeAt.addingTimeInterval(12)))
+        #expect(machine.consecutiveUnlockFailures == 0)
+        #expect(machine.config.unlockMode == .autoUnlock)
+        #expect(!afterDeadlineTick.contains(.notifyUnlockPasswordLikelyChanged(consecutiveFailures: 1)))
+
+        let secondWake = wakeAt.addingTimeInterval(20)
+        _ = machine.handle(.systemDidWake(at: secondWake))
+        let secondWakeEffects = feedSamples(into: &machine, deviceID: iPhoneID, rssi: -55, count: 2, startAt: secondWake.addingTimeInterval(1))
+        #expect(secondWakeEffects.contains(.unlockScreen))
+    }
+
+    @Test("Aborting pending unlock skips circuit-breaker penalty until display wakes")
+    func abortPendingUnlockAndDisplayWakeRecovery() {
+        var machine = ProximityStateMachine(
+            config: makeSingleDeviceConfig(unlockMode: .autoUnlock),
+            initialScreenLocked: true
+        )
+
+        let firstAttempt = feedSamples(into: &machine, deviceID: iPhoneID, rssi: -55, count: 2, startAt: t0)
+        #expect(firstAttempt.contains(.unlockScreen))
+
+        _ = machine.handle(.abortPendingUnlockAttempt(suppressCurrentApproach: true))
+        let pastDeadlineTick = machine.handle(.tick(at: t0.addingTimeInterval(8)))
+        #expect(machine.consecutiveUnlockFailures == 0)
+        #expect(machine.config.unlockMode == .autoUnlock)
+        #expect(!pastDeadlineTick.contains(.notifyUnlockPasswordLikelyChanged(consecutiveFailures: 1)))
+
+        let suppressedEffects = feedSamples(
+            into: &machine,
+            deviceID: iPhoneID,
+            rssi: -54,
+            count: 3,
+            startAt: t0.addingTimeInterval(9)
+        )
+        #expect(!suppressedEffects.contains(.unlockScreen))
+
+        _ = machine.handle(.displayDidWake)
+        let recoveryEffects = feedSamples(
+            into: &machine,
+            deviceID: iPhoneID,
+            rssi: -55,
+            count: 2,
+            startAt: t0.addingTimeInterval(13)
+        )
+        #expect(recoveryEffects.contains(.unlockScreen))
+    }
 }

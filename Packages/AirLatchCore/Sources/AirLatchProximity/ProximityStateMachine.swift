@@ -35,6 +35,8 @@ public enum ProximityEvent: Equatable, Sendable {
     case systemScreenUnlocked(at: Date)
     case systemWillSleep(at: Date)
     case systemDidWake(at: Date)
+    case displayDidWake
+    case abortPendingUnlockAttempt(suppressCurrentApproach: Bool)
     case cancelPendingLock(at: Date)
     case pause(durationSeconds: TimeInterval?, at: Date)
     case resume(at: Date)
@@ -244,6 +246,16 @@ public struct ProximityStateMachine: Equatable, Sendable {
 
         case .systemDidWake(let now):
             handleSystemDidWake(at: now, effects: &effects)
+
+        case .displayDidWake:
+            didSuppressUnlockForCurrentApproach = false
+            didSuppressConfirmForCurrentApproach = false
+
+        case .abortPendingUnlockAttempt(let suppressCurrentApproach):
+            pendingUnlockVerificationDeadline = nil
+            if suppressCurrentApproach {
+                didSuppressUnlockForCurrentApproach = true
+            }
 
         case .cancelPendingLock:
             handleCancelPendingLock(effects: &effects)
@@ -473,6 +485,7 @@ public struct ProximityStateMachine: Equatable, Sendable {
 
     private mutating func handleSystemWillSleep(effects: inout [ProximityEffect]) {
         isSleeping = true
+        pendingUnlockVerificationDeadline = nil
         if case .awayPending = state {
             state = .present
             effects.append(.hideCountdownHUD)
@@ -485,6 +498,8 @@ public struct ProximityStateMachine: Equatable, Sendable {
     private mutating func handleSystemDidWake(at now: Date, effects: inout [ProximityEffect]) {
         isSleeping = false
         wakeGraceUntil = now.addingTimeInterval(config.wakeGracePeriodSeconds)
+        didSuppressUnlockForCurrentApproach = false
+        didSuppressConfirmForCurrentApproach = false
 
         // Reset pre-sleep sample timestamps so wake reconnect gets a full grace + timeout window.
         for (id, var runtime) in deviceStates where runtime.lastSampleAt != nil {
@@ -778,6 +793,7 @@ public struct ProximityStateMachine: Equatable, Sendable {
 
         case .awayLocked:
             guard allowUnlockEvaluation,
+                  !isSleeping,
                   !didSuppressConfirmForCurrentApproach,
                   !didSuppressUnlockForCurrentApproach,
                   pendingUnlockVerificationDeadline == nil

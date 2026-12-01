@@ -92,6 +92,7 @@ struct MenuBarView: View {
                 .font(.system(size: 12))
                 .foregroundStyle(palette.muted)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 18)
@@ -115,12 +116,14 @@ struct MenuBarView: View {
                 .font(.system(size: 12))
                 .foregroundStyle(palette.muted)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
 
             if case .bluetoothUnavailable(let detail) = controller.bluetooth.connectionState {
                 Text(detail)
                     .font(.system(size: 11.5))
                     .foregroundStyle(palette.rose)
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             } else if controller.bluetooth.connectionState == .connecting
                 || controller.bluetooth.connectionState == .authenticating {
                 Text("Connecting to your iPhone...")
@@ -395,6 +398,8 @@ struct MenuBarView: View {
                 Text(errorBanner)
                     .font(.system(size: 11.5))
                     .foregroundStyle(palette.rose)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
                 Button("Open Security") {
                     openSettings(tab: .security)
                 }

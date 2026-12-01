@@ -23,6 +23,7 @@ struct SecuritySettingsTab: View {
                 Text(passwordContextCaption)
                     .font(.system(size: 11.5))
                     .foregroundStyle(palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 if controller.hasStoredMacPassword && !isEditingPassword {
                     HStack {
@@ -92,11 +93,13 @@ struct SecuritySettingsTab: View {
                     Text(passwordFeedback.message)
                         .font(.system(size: 11.5))
                         .foregroundStyle(passwordFeedback.isError ? palette.rose : palette.emeraldText)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 Text("Stored only in this Mac's Keychain — never synced to iCloud. After restarting with FileVault enabled, macOS still requires typing your password once manually.")
                     .font(.system(size: 11))
                     .foregroundStyle(palette.subtle)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 2)
             }
             .padding(14)

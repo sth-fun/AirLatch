@@ -600,6 +600,11 @@ public final class AirLatchMacController {
                 let effects = self.stateMachine.handle(.systemDidWake(at: Date()))
                 self.execute(effects)
                 self.bluetooth.reconnectIfNeeded()
+            },
+            onScreensDidWake: { [weak self] in
+                guard let self else { return }
+                _ = self.stateMachine.handle(.displayDidWake)
+                self.bluetooth.reconnectIfNeeded()
             }
         )
 
@@ -741,14 +746,23 @@ public final class AirLatchMacController {
 
             case .unlockScreen:
                 guard let password = try? keychainStore.loadUnlockPassword(), !password.isEmpty else {
+                    _ = stateMachine.handle(.abortPendingUnlockAttempt(suppressCurrentApproach: true))
                     lastErrorBanner = "Mac login password is not saved in Keychain."
                     continue
                 }
                 Task { [weak self] in
                     guard let self else { return }
-                    let started = await self.systemBridge.performAutoUnlock(password: password)
-                    if !started {
+                    switch await self.systemBridge.performAutoUnlock(password: password) {
+                    case .submitted:
+                        break
+                    case .displayAsleep:
+                        _ = self.stateMachine.handle(.abortPendingUnlockAttempt(suppressCurrentApproach: true))
+                    case .missingAccessibility:
+                        _ = self.stateMachine.handle(.abortPendingUnlockAttempt(suppressCurrentApproach: true))
                         self.lastErrorBanner = "Accessibility permission is required for automatic unlock."
+                    case .emptyPassword:
+                        _ = self.stateMachine.handle(.abortPendingUnlockAttempt(suppressCurrentApproach: true))
+                        self.lastErrorBanner = "Mac login password is not saved in Keychain."
                     }
                 }
 
