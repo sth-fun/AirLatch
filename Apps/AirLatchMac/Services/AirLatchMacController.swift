@@ -16,15 +16,15 @@ public enum MacSettingsTab: String, CaseIterable, Hashable, Identifiable, Sendab
     public var title: String {
         switch self {
         case .general:
-            return "General"
+            return String(localized: "General")
         case .devices:
-            return "Devices"
+            return String(localized: "Devices")
         case .thresholds:
-            return "Auto-Lock"
+            return String(localized: "Auto-Lock")
         case .security:
-            return "Security"
+            return String(localized: "Security")
         case .about:
-            return "About"
+            return String(localized: "About")
         }
     }
 
@@ -57,6 +57,64 @@ public enum DistanceCalibrationPoint: Equatable, Sendable {
     }
 }
 
+/// Language override choices available in the macOS General settings tab.
+public enum MacAppLanguage: String, CaseIterable, Hashable, Identifiable, Sendable {
+    case system
+    case english = "en"
+    case simplifiedChinese = "zh-Hans"
+    case traditionalChinese = "zh-Hant"
+    case japanese = "ja"
+
+    public var id: Self { self }
+
+    public var localeIdentifier: String? {
+        switch self {
+        case .system: return nil
+        case .english, .simplifiedChinese, .traditionalChinese, .japanese:
+            return rawValue
+        }
+    }
+
+    public var displayName: String {
+        switch self {
+        case .system:
+            return String(localized: "System Default")
+        case .english:
+            return Locale(identifier: rawValue).localizedString(forIdentifier: rawValue) ?? "English"
+        case .simplifiedChinese:
+            return Locale(identifier: rawValue).localizedString(forIdentifier: rawValue) ?? "Simplified Chinese"
+        case .traditionalChinese:
+            return Locale(identifier: rawValue).localizedString(forIdentifier: rawValue) ?? "Traditional Chinese"
+        case .japanese:
+            return Locale(identifier: rawValue).localizedString(forIdentifier: rawValue) ?? "Japanese"
+        }
+    }
+
+    public static func from(appleLanguages: [String]?) -> MacAppLanguage {
+        guard let first = appleLanguages?.first?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !first.isEmpty else {
+            return .system
+        }
+        let lower = first.lowercased()
+        if lower.hasPrefix("zh-hant")
+            || lower.hasPrefix("zh-tw")
+            || lower.hasPrefix("zh-hk")
+            || lower.hasPrefix("zh-mo") {
+            return .traditionalChinese
+        }
+        if lower.hasPrefix("zh") {
+            return .simplifiedChinese
+        }
+        if lower.hasPrefix("ja") {
+            return .japanese
+        }
+        if lower.hasPrefix("en") {
+            return .english
+        }
+        return .system
+    }
+}
+
 /// Progress and feedback state for multi-sample distance calibration in Settings.
 public enum DistanceCalibrationStatus: Equatable, Sendable {
     case idle
@@ -72,6 +130,7 @@ public enum DistanceCalibrationStatus: Equatable, Sendable {
 public final class AirLatchMacController {
     private static let configDefaultsKey = "app.sthfun.airlatch.mac.proximityConfig"
     private static let distanceModelV2MigratedKey = "app.sthfun.airlatch.mac.didMigrateDistanceModelV2"
+    private static let appleLanguagesDefaultsKey = "AppleLanguages"
     private static let calibrationTargetSamples = 6
 
     public let keychainStore: MacKeychainStore
@@ -89,6 +148,7 @@ public final class AirLatchMacController {
     public private(set) var pairingPayload: PairingPayload?
     public private(set) var permissions = PermissionDiagnostics()
     public private(set) var isLaunchAtLoginEnabled = false
+    public private(set) var selectedAppLanguage: MacAppLanguage
     public private(set) var hasStoredMacPassword = false
     public private(set) var currentWiFiSSID: String?
     public private(set) var lastErrorBanner: String?
@@ -97,6 +157,7 @@ public final class AirLatchMacController {
     public private(set) var sampledThreeMeterRSSI: Double?
     public var selectedSettingsTab: MacSettingsTab = .general
 
+    private let launchBundleLocalization: String
     private let hudController = CountdownHUDPanelController()
     private var heartbeatTask: Task<Void, Never>?
     private var calibrationTask: Task<Void, Never>?
@@ -122,6 +183,9 @@ public final class AirLatchMacController {
             UserDefaults.standard.set(true, forKey: Self.distanceModelV2MigratedKey)
         }
         let loadedPairing = Self.loadOrCreatePairingPayload(using: keychain)
+        let appLanguageOverride = Bundle.main.bundleIdentifier.flatMap {
+            UserDefaults.standard.persistentDomain(forName: $0)?[Self.appleLanguagesDefaultsKey] as? [String]
+        }
 
         self.keychainStore = keychain
         self.systemBridge = bridge
@@ -134,6 +198,8 @@ public final class AirLatchMacController {
         self.lastErrorBanner = loadedPairing.startupError
         self.hasStoredMacPassword = keychain.hasUnlockPassword()
         self.isLaunchAtLoginEnabled = bridge.isLaunchAtLoginEnabled
+        self.selectedAppLanguage = MacAppLanguage.from(appleLanguages: appLanguageOverride)
+        self.launchBundleLocalization = Bundle.main.preferredLocalizations.first ?? "en"
         self.currentWiFiSSID = bridge.currentWiFiSSID()
         self.lastObservedWiFiSSID = self.currentWiFiSSID
 
@@ -281,7 +347,7 @@ public final class AirLatchMacController {
         calibrationSampleBuffer.removeAll()
 
         guard isCompanionAuthenticated, representativeSmoothedRSSI != nil else {
-            calibrationStatus = .failed("Connect your iPhone first.")
+            calibrationStatus = .failed(String(localized: "Connect your iPhone first."))
             return
         }
 
@@ -329,7 +395,7 @@ public final class AirLatchMacController {
 
         guard validSamples.count >= 3,
               let median = ProximityDistanceEstimator.medianRSSI(of: validSamples) else {
-            calibrationStatus = .failed("Not enough primary iPhone RSSI samples (\(validSamples.count)/3 needed).")
+            calibrationStatus = .failed(String(localized: "Not enough primary iPhone RSSI samples (\(validSamples.count)/3 needed)."))
             return
         }
 
@@ -352,7 +418,7 @@ public final class AirLatchMacController {
                 )
                 updateConfig { $0.applyCalibratedEstimator(singlePoint) }
                 calibrationStatus = .completed(
-                    "1 m reference saved (\(Int(median.rounded())) dBm). Optionally sample 3 m to tune room slope."
+                    String(localized: "1 m reference saved (\(Int(median.rounded())) dBm). Optionally sample 3 m to tune room slope.")
                 )
             }
 
@@ -366,7 +432,7 @@ public final class AirLatchMacController {
             ) else {
                 sampledThreeMeterRSSI = nil
                 calibrationStatus = .failed(
-                    "3 m signal (\(Int(median.rounded())) dBm) did not drop reliably vs 1 m (\(Int(anchorOneM.rounded())) dBm). Re-sample 1 m and 3 m in clear line of sight."
+                    String(localized: "3 m signal (\(Int(median.rounded())) dBm) did not drop reliably vs 1 m (\(Int(anchorOneM.rounded())) dBm). Re-sample 1 m and 3 m in clear line of sight.")
                 )
                 return
             }
@@ -379,7 +445,7 @@ public final class AirLatchMacController {
     private func formatTwoPointMessage(_ estimator: ProximityDistanceEstimator) -> String {
         let refText = Int(estimator.referenceRSSIAtOneMeter.rounded())
         let slopeText = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), estimator.pathLossExponent)
-        return "Calibrated 1 m & 3 m (Ref \(refText) dBm, n = \(slopeText))"
+        return String(localized: "Calibrated 1 m & 3 m (Ref \(refText) dBm, n = \(slopeText))")
     }
 
     private func resetCalibrationState() {
@@ -503,6 +569,38 @@ public final class AirLatchMacController {
         }
     }
 
+    public var requiresRelaunchForLanguageChange: Bool {
+        let targetLocalization: String
+        if let explicitIdentifier = selectedAppLanguage.localeIdentifier {
+            targetLocalization = explicitIdentifier
+        } else {
+            let globalLanguages = (UserDefaults.standard.persistentDomain(
+                forName: UserDefaults.globalDomain
+            )?[Self.appleLanguagesDefaultsKey] as? [String]) ?? []
+            targetLocalization = Bundle.preferredLocalizations(
+                from: Bundle.main.localizations,
+                forPreferences: globalLanguages
+            ).first ?? "en"
+        }
+        return targetLocalization != launchBundleLocalization
+    }
+
+    public func setAppLanguage(_ language: MacAppLanguage) {
+        selectedAppLanguage = language
+        if let identifier = language.localeIdentifier {
+            UserDefaults.standard.set([identifier], forKey: Self.appleLanguagesDefaultsKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.appleLanguagesDefaultsKey)
+        }
+        CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
+    }
+
+    public func relaunchApp() {
+        systemBridge.relaunchApplication { [weak self] errorMessage in
+            self?.lastErrorBanner = String(localized: "Could not restart AirLatch automatically: \(errorMessage)")
+        }
+    }
+
     public func refreshDiagnostics() async {
         bluetooth.refreshPermissionStatus()
         permissions = await systemBridge.fetchPermissionDiagnostics(
@@ -561,7 +659,7 @@ public final class AirLatchMacController {
                 self.calibrationTask = nil
                 self.activeCalibrationPoint = nil
                 self.calibrationSampleBuffer.removeAll()
-                self.calibrationStatus = .failed("iPhone disconnected during calibration.")
+                self.calibrationStatus = .failed(String(localized: "iPhone disconnected during calibration."))
             }
             let effects = self.stateMachine.handle(.deviceDisconnected(deviceID: deviceID, at: timestamp))
             self.execute(effects)
@@ -747,7 +845,7 @@ public final class AirLatchMacController {
             case .unlockScreen:
                 guard let password = try? keychainStore.loadUnlockPassword(), !password.isEmpty else {
                     _ = stateMachine.handle(.abortPendingUnlockAttempt(suppressCurrentApproach: true))
-                    lastErrorBanner = "Mac login password is not saved in Keychain."
+                    lastErrorBanner = String(localized: "Mac login password is not saved in Keychain.")
                     continue
                 }
                 Task { [weak self] in
@@ -759,10 +857,10 @@ public final class AirLatchMacController {
                         _ = self.stateMachine.handle(.abortPendingUnlockAttempt(suppressCurrentApproach: true))
                     case .missingAccessibility:
                         _ = self.stateMachine.handle(.abortPendingUnlockAttempt(suppressCurrentApproach: true))
-                        self.lastErrorBanner = "Accessibility permission is required for automatic unlock."
+                        self.lastErrorBanner = String(localized: "Accessibility permission is required for automatic unlock.")
                     case .emptyPassword:
                         _ = self.stateMachine.handle(.abortPendingUnlockAttempt(suppressCurrentApproach: true))
-                        self.lastErrorBanner = "Mac login password is not saved in Keychain."
+                        self.lastErrorBanner = String(localized: "Mac login password is not saved in Keychain.")
                     }
                 }
 
@@ -779,10 +877,10 @@ public final class AirLatchMacController {
                 bluetooth.sendCommand(.denyUnlock(challengeID: challengeID, sentAt: now))
 
             case .notifyUnlockPasswordLikelyChanged(let failures):
-                lastErrorBanner = "Auto-unlock failed \(failures) times and switched to Lock Only."
+                lastErrorBanner = String(localized: "Auto-unlock failed \(failures) times and switched to Lock Only.")
                 systemBridge.sendLocalNotification(
-                    title: "AirLatch Auto-Unlock Paused",
-                    body: "Unlock failed \(failures) times. Switched to Lock Only mode—please update your Mac password in Settings."
+                    title: String(localized: "AirLatch Auto-Unlock Paused"),
+                    body: String(localized: "Unlock failed \(failures) times. Switched to Lock Only mode—please update your Mac password in Settings.")
                 )
 
             case .syncMacStatus(let event):
@@ -832,10 +930,10 @@ public final class AirLatchMacController {
                 try keychain.savePairingPayload(created)
                 return (created, nil)
             } catch {
-                return (created, "Pairing credentials could not be saved to Keychain: \(error.localizedDescription)")
+                return (created, String(localized: "Pairing credentials could not be saved to Keychain: \(error.localizedDescription)"))
             }
         } catch {
-            return (nil, "Could not initialize AirLatch pairing credentials: \(error.localizedDescription)")
+            return (nil, String(localized: "Could not initialize AirLatch pairing credentials: \(error.localizedDescription)"))
         }
     }
 }

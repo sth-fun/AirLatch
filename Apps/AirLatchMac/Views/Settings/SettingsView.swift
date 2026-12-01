@@ -117,13 +117,15 @@ struct SettingsView: View {
     }
 
     private var sidebarStatusText: String {
-        guard controller.config.isEnabled else { return "Off" }
-        guard controller.hasPairedIPhone else { return "Not Paired" }
+        guard controller.config.isEnabled else { return String(localized: "Off") }
+        guard controller.hasPairedIPhone else { return String(localized: "Not Paired") }
         if controller.isCompanionAuthenticated,
            let meters = controller.representativeEstimatedDistanceMeters {
-            return "Connected · \(ProximityDistanceEstimator.formatMeters(meters))"
+            return String(localized: "Connected · \(ProximityDistanceEstimator.formatMeters(meters))")
         }
-        return controller.isCompanionAuthenticated ? "Connected" : "Waiting for iPhone"
+        return controller.isCompanionAuthenticated
+            ? String(localized: "Connected")
+            : String(localized: "Waiting for iPhone")
     }
 }
 

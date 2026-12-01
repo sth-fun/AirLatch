@@ -213,13 +213,13 @@ private final class PeripheralBLEWorker: NSObject, @unchecked Sendable, CBPeriph
 
     private static func describeManagerState(_ state: CBManagerState) -> String {
         switch state {
-        case .poweredOn: return "Powered On"
-        case .poweredOff: return "Bluetooth Powered Off"
-        case .unauthorized: return "Bluetooth Permission Denied"
-        case .unsupported: return "Bluetooth LE Unsupported"
-        case .resetting: return "Bluetooth Resetting"
-        case .unknown: return "Initializing Bluetooth"
-        @unknown default: return "Bluetooth Unavailable"
+        case .poweredOn: return String(localized: "Powered On")
+        case .poweredOff: return String(localized: "Bluetooth Powered Off")
+        case .unauthorized: return String(localized: "Bluetooth Permission Denied")
+        case .unsupported: return String(localized: "Bluetooth LE Unsupported")
+        case .resetting: return String(localized: "Bluetooth Resetting")
+        case .unknown: return String(localized: "Initializing Bluetooth")
+        @unknown default: return String(localized: "Bluetooth Unavailable")
         }
     }
 

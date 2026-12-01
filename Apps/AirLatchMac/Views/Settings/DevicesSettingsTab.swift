@@ -20,7 +20,7 @@ struct DevicesSettingsTab: View {
 
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 8) {
-                settingsSectionLabel("iPhone Companion", palette: palette)
+                settingsSectionLabel(String(localized: "iPhone Companion"), palette: palette)
 
                 if let iphone = controller.primaryIPhone {
                     VStack(spacing: 0) {
@@ -87,7 +87,7 @@ struct DevicesSettingsTab: View {
                                 .font(.system(size: 12))
                                 .foregroundStyle(palette.muted)
 
-                            Button(copiedLink ? "Copied Link" : "Copy Pairing Link") {
+                            Button(copiedLink ? String(localized: "Copied Link") : String(localized: "Copy Pairing Link")) {
                                 copyPairingLink()
                             }
                             .buttonStyle(AirLatchMacButtonStyle(variant: .neutral))
@@ -104,23 +104,23 @@ struct DevicesSettingsTab: View {
 
             if controller.config.trackedDevices.count > 1 {
                 VStack(alignment: .leading, spacing: 8) {
-                    settingsSectionLabel("Multiple Devices Policy", palette: palette)
+                    settingsSectionLabel(String(localized: "Multiple Devices Policy"), palette: palette)
 
                     VStack(spacing: 0) {
                         policyRow(
-                            title: "Stay unlocked if any device is near",
+                            title: String(localized: "Stay unlocked if any device is near"),
                             policy: .anyPresent,
                             palette: palette
                         )
                         AirLatchHairline()
                         policyRow(
-                            title: "Lock if any required device leaves",
+                            title: String(localized: "Lock if any required device leaves"),
                             policy: .allRequired,
                             palette: palette
                         )
                         AirLatchHairline()
                         policyRow(
-                            title: "Follow iPhone only",
+                            title: String(localized: "Follow iPhone only"),
                             policy: .primaryOnly,
                             palette: palette
                         )
@@ -140,7 +140,7 @@ struct DevicesSettingsTab: View {
                             .font(.system(size: 12.5, weight: .semibold))
                             .foregroundStyle(palette.text)
                         Spacer()
-                        Text(showAddAccessory ? "Hide" : "Expand")
+                        Text(showAddAccessory ? String(localized: "Hide") : String(localized: "Expand"))
                             .font(.system(size: 12))
                             .foregroundStyle(palette.muted)
                     }
@@ -165,7 +165,7 @@ struct DevicesSettingsTab: View {
                                 Spacer()
 
                                 if controller.config.multiDevicePolicy == .allRequired {
-                                    Button(device.isRequired ? "Required" : "Optional") {
+                                    Button(device.isRequired ? String(localized: "Required") : String(localized: "Optional")) {
                                         controller.toggleTrackedDeviceRequired(id: device.id)
                                     }
                                     .buttonStyle(
@@ -200,7 +200,11 @@ struct DevicesSettingsTab: View {
                             .foregroundStyle(palette.muted)
 
                         HStack(spacing: 8) {
-                            Button(controller.bluetooth.isScanningNearbyDevices ? "Stop Scanning" : "Scan Nearby Devices") {
+                            Button(
+                                controller.bluetooth.isScanningNearbyDevices
+                                    ? String(localized: "Stop Scanning")
+                                    : String(localized: "Scan Nearby Devices")
+                            ) {
                                 controller.setNearbyScanEnabled(!controller.bluetooth.isScanningNearbyDevices)
                             }
                             .buttonStyle(AirLatchMacButtonStyle(variant: .neutral))
@@ -225,7 +229,7 @@ struct DevicesSettingsTab: View {
                                 Text(ProximityDistanceEstimator.formatMeters(approxMeters))
                                     .font(.system(size: 11.5).monospacedDigit())
                                     .foregroundStyle(palette.muted)
-                                Button(alreadyAdded ? "Added" : "Add") {
+                                Button(alreadyAdded ? String(localized: "Added") : String(localized: "Add")) {
                                     controller.addPassiveDevice(nearby)
                                 }
                                 .disabled(alreadyAdded)
@@ -281,7 +285,7 @@ struct DevicesSettingsTab: View {
                     .multilineTextAlignment(.center)
 
                 HStack(spacing: 10) {
-                    Button(copiedLink ? "Copied Link" : "Copy Pairing Link") {
+                    Button(copiedLink ? String(localized: "Copied Link") : String(localized: "Copy Pairing Link")) {
                         copyPairingLink()
                     }
                     .buttonStyle(AirLatchMacButtonStyle(variant: .neutral))
@@ -348,12 +352,12 @@ struct DevicesSettingsTab: View {
 
     private var iphoneSubtitle: String {
         guard controller.isCompanionAuthenticated else {
-            return "Offline · Open AirLatch on your iPhone"
+            return String(localized: "Offline · Open AirLatch on your iPhone")
         }
         if let meters = controller.representativeEstimatedDistanceMeters {
-            return "Connected · \(ProximityDistanceEstimator.formatMeters(meters)) away"
+            return String(localized: "Connected · \(ProximityDistanceEstimator.formatMeters(meters)) away")
         }
-        return "Connected"
+        return String(localized: "Connected")
     }
 
     private func copyPairingLink() {

@@ -9,31 +9,64 @@ struct GeneralSettingsTab: View {
         let palette = AirLatchMacPalette(colorScheme: colorScheme)
 
         VStack(alignment: .leading, spacing: 18) {
-            VStack(spacing: 0) {
-                AirLatchMacToggleRow(
-                    title: "Enable AirLatch",
-                    subtitle: "Automatically lock this Mac when your iPhone walks away",
-                    isOn: Binding(
-                        get: { controller.config.isEnabled },
-                        set: { controller.setMonitoringEnabled($0) }
+            VStack(alignment: .leading, spacing: 8) {
+                VStack(spacing: 0) {
+                    AirLatchMacToggleRow(
+                        title: String(localized: "Enable AirLatch"),
+                        subtitle: String(localized: "Automatically lock this Mac when your iPhone walks away"),
+                        isOn: Binding(
+                            get: { controller.config.isEnabled },
+                            set: { controller.setMonitoringEnabled($0) }
+                        )
                     )
-                )
 
-                AirLatchHairline()
+                    AirLatchHairline()
 
-                AirLatchMacToggleRow(
-                    title: "Start at login",
-                    subtitle: "Launch silently in the Menu Bar whenever you sign in",
-                    isOn: Binding(
-                        get: { controller.isLaunchAtLoginEnabled },
-                        set: { controller.setLaunchAtLogin($0) }
+                    AirLatchMacToggleRow(
+                        title: String(localized: "Start at login"),
+                        subtitle: String(localized: "Launch silently in the Menu Bar whenever you sign in"),
+                        isOn: Binding(
+                            get: { controller.isLaunchAtLoginEnabled },
+                            set: { controller.setLaunchAtLogin($0) }
+                        )
                     )
-                )
+
+                    AirLatchHairline()
+
+                    languageRow(palette: palette)
+                }
+                .airLatchMacCard()
+
+                if controller.requiresRelaunchForLanguageChange {
+                    HStack(spacing: 10) {
+                        Image(systemName: "arrow.clockwise.circle.fill")
+                            .font(.system(size: 12))
+                            .foregroundStyle(palette.emeraldText)
+
+                        Text("Restart AirLatch to apply the new language.")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(palette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        Spacer()
+
+                        Button("Restart Now") {
+                            controller.relaunchApp()
+                        }
+                        .buttonStyle(AirLatchMacButtonStyle(variant: .primary, compact: true))
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(palette.emerald.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(palette.emerald.opacity(0.30), lineWidth: 1)
+                    )
+                }
             }
-            .airLatchMacCard()
 
             VStack(alignment: .leading, spacing: 8) {
-                settingsSectionLabel("When Returning", palette: palette)
+                settingsSectionLabel(String(localized: "When Returning"), palette: palette)
 
                 HStack(spacing: 10) {
                     ForEach([UnlockMode.lockOnly, .autoUnlock, .confirmOnIPhone], id: \.self) { mode in
@@ -72,12 +105,12 @@ struct GeneralSettingsTab: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                settingsSectionLabel("When Locking", palette: palette)
+                settingsSectionLabel(String(localized: "When Locking"), palette: palette)
 
                 VStack(spacing: 0) {
                     AirLatchMacToggleRow(
-                        title: "Notify my iPhone",
-                        subtitle: "Send a brief alert after your Mac auto-locks",
+                        title: String(localized: "Notify my iPhone"),
+                        subtitle: String(localized: "Send a brief alert after your Mac auto-locks"),
                         isOn: Binding(
                             get: { controller.config.notifyIPhoneOnLock },
                             set: { value in controller.updateConfig { $0.notifyIPhoneOnLock = value } }
@@ -87,8 +120,8 @@ struct GeneralSettingsTab: View {
                     AirLatchHairline()
 
                     AirLatchMacToggleRow(
-                        title: "Pause music and video",
-                        subtitle: "Pause playback cleanly before locking",
+                        title: String(localized: "Pause music and video"),
+                        subtitle: String(localized: "Pause playback cleanly before locking"),
                         isOn: Binding(
                             get: { controller.config.pauseMediaOnLock },
                             set: { value in controller.updateConfig { $0.pauseMediaOnLock = value } }
@@ -98,8 +131,8 @@ struct GeneralSettingsTab: View {
                     AirLatchHairline()
 
                     AirLatchMacToggleRow(
-                        title: "Mute Mac sound",
-                        subtitle: "Silence speakers when leaving your desk",
+                        title: String(localized: "Mute Mac sound"),
+                        subtitle: String(localized: "Silence speakers when leaving your desk"),
                         isOn: Binding(
                             get: { controller.config.muteAudioOnLock },
                             set: { value in controller.updateConfig { $0.muteAudioOnLock = value } }
@@ -109,6 +142,43 @@ struct GeneralSettingsTab: View {
                 .airLatchMacCard()
             }
         }
+    }
+
+    private func languageRow(palette: AirLatchMacPalette) -> some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Language")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(palette.text)
+
+                Text("Follow macOS language, or choose one for AirLatch")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 8)
+
+            Picker(
+                selection: Binding(
+                    get: { controller.selectedAppLanguage },
+                    set: { controller.setAppLanguage($0) }
+                )
+            ) {
+                ForEach(MacAppLanguage.allCases) { language in
+                    Text(language.displayName)
+                        .tag(language)
+                }
+            } label: {
+                EmptyView()
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .frame(width: 150)
+            .accessibilityLabel(String(localized: "Language"))
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
     }
 
     private func modeCard(_ mode: UnlockMode, palette: AirLatchMacPalette) -> some View {
@@ -149,17 +219,17 @@ struct GeneralSettingsTab: View {
 
     private func modeTitle(_ mode: UnlockMode) -> String {
         switch mode {
-        case .lockOnly: return "Lock Only"
-        case .autoUnlock: return "Auto Unlock"
-        case .confirmOnIPhone: return "Confirm on iPhone"
+        case .lockOnly: return String(localized: "Lock Only")
+        case .autoUnlock: return String(localized: "Auto Unlock")
+        case .confirmOnIPhone: return String(localized: "Confirm on iPhone")
         }
     }
 
     private func modeDescription(_ mode: UnlockMode) -> String {
         switch mode {
-        case .lockOnly: return "Unlock manually with Touch ID or password."
-        case .autoUnlock: return "Wakes & unlocks automatically at desk."
-        case .confirmOnIPhone: return "Asks for quick tap on your iPhone."
+        case .lockOnly: return String(localized: "Unlock manually with Touch ID or password.")
+        case .autoUnlock: return String(localized: "Wakes & unlocks automatically at desk.")
+        case .confirmOnIPhone: return String(localized: "Asks for quick tap on your iPhone.")
         }
     }
 }

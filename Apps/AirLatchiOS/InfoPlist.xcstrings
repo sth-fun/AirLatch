@@ -1,0 +1,93 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSBluetoothAlwaysUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch acts as a background Bluetooth Low Energy beacon so your paired Mac can detect proximity and exchange encrypted lock/unlock commands."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch はバックグラウンドで省電力 Bluetooth ビーコンとして動作し、ペアリング済みの Mac が近接距離の検知と暗号化されたロック／ロック解除コマンドの送受信を行えるようにします。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch 会在后台作为低功耗蓝牙信标运行，以便已配对的 Mac 感应距离变化并交换加密的锁屏与解锁指令。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch 會在背景作為低功耗藍牙信標運作，讓已配對的 Mac 感應距離變化並交換加密的鎖定與解鎖指令。"
+          }
+        }
+      }
+    },
+    "NSCameraUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch uses the camera to scan the pairing QR code displayed on your Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch は Mac に表示されたペアリング用 QR コードを読み取るためにカメラを使用します。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch 需要使用相机来扫描 Mac 上显示的配对二维码。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch 需要使用相機來掃描 Mac 上顯示的配對 QR Code。"
+          }
+        }
+      }
+    },
+    "NSFaceIDUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch uses Face ID to verify your identity before approving Mac unlock requests."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch は Mac のロック解除リクエストを承認する前に本人確認を行うため Face ID を使用します。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch 会在批准 Mac 解锁请求前使用面容 ID 验证您的身份。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch 會在核准 Mac 解鎖請求前使用 Face ID 驗證您的身分。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

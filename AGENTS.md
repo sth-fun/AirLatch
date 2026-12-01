@@ -70,7 +70,7 @@ Keep every change aligned with its core goals: **local-only cryptographic verifi
 
 - **Swift 6 Strict Concurrency**: Keep `SWIFT_STRICT_CONCURRENCY = complete` warning-free across `AirLatchCore`, `AirLatchMac`, and `AirLatchiOS`. Isolate delegate callbacks cleanly (`nonisolated` -> `Task { @MainActor [weak self] in ... }` without capturing non-`Sendable` values).
 - **Avoid Crash Operators**: Do not introduce `try!` or unguarded force unwraps in app startup paths (`loadOrCreatePairingPayload`, Keychain, persistence).
-- **English Repository Text**: Keep all tracked source files, comments, UI copy, commit messages, and documentation free of Han characters (`\p{Han}` == 0).
+- **English Repository Text**: Keep all tracked source files (`.swift`, `.py`), comments, commit messages, and documentation free of Han characters (`\p{Han}` == 0). Localized non-English UI and InfoPlist copy must live exclusively in Xcode String Catalogs (`*.xcstrings`).
 
 ---
 

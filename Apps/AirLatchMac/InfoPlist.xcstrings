@@ -1,0 +1,122 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSBluetoothAlwaysUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch uses Bluetooth locally to detect when your paired iPhone is nearby so it can automatically lock and unlock your Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch はローカルの Bluetooth を使用してペアリング済みの iPhone が近くにあるかを検知し、Mac を自動でロック／ロック解除します。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch 通过本地蓝牙检测已配对的 iPhone 是否在附近，从而自动锁定或解锁您的 Mac。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch 透過本機藍牙偵測已配對的 iPhone 是否在附近，藉此自動鎖定與解鎖您的 Mac。"
+          }
+        }
+      }
+    },
+    "NSLocationAlwaysAndWhenInUseUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch only uses Location access if you turn on Trusted Wi-Fi (to pause auto-lock on safe networks like home). macOS requires Location permission to see your current Wi-Fi network name; AirLatch never tracks or stores your location."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch が位置情報アクセスを使用するのは、信頼済み Wi-Fi（自宅などの安全なネットワークで自動ロックを一時停止する機能）を有効にした場合のみです。macOS で現在の Wi-Fi ネットワーク名を取得するには位置情報権限が必要ですが、位置情報の追跡や保存は一切行いません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch 仅在您启用安全 Wi-Fi（在家中等信任网络暂停自动锁屏）时请求定位权限。macOS 需要此权限才能读取当前 Wi-Fi 名称；AirLatch 从不追踪或保存您的位置信息。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch 僅在您開啟安全 Wi-Fi（於家中等信任網路暫停自動鎖定）時使用定位權限。macOS 需要此權限才能讀取目前的 Wi-Fi 名稱；AirLatch 絕不會追蹤或儲存您的位置資訊。"
+          }
+        }
+      }
+    },
+    "NSLocationUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch only uses Location access if you turn on Trusted Wi-Fi (to pause auto-lock on safe networks like home). macOS requires Location permission to see your current Wi-Fi network name; AirLatch never tracks or stores your location."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch が位置情報アクセスを使用するのは、信頼済み Wi-Fi（自宅などの安全なネットワークで自動ロックを一時停止する機能）を有効にした場合のみです。macOS で現在の Wi-Fi ネットワーク名を取得するには位置情報権限が必要ですが、位置情報の追跡や保存は一切行いません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch 仅在您启用安全 Wi-Fi（在家中等信任网络暂停自动锁屏）时请求定位权限。macOS 需要此权限才能读取当前 Wi-Fi 名称；AirLatch 从不追踪或保存您的位置信息。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch 僅在您開啟安全 Wi-Fi（於家中等信任網路暫停自動鎖定）時使用定位權限。macOS 需要此權限才能讀取目前的 Wi-Fi 名稱；AirLatch 絕不會追蹤或儲存您的位置資訊。"
+          }
+        }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch only uses Location access if you turn on Trusted Wi-Fi (to pause auto-lock on safe networks like home). macOS requires Location permission to see your current Wi-Fi network name; AirLatch never tracks or stores your location."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch が位置情報アクセスを使用するのは、信頼済み Wi-Fi（自宅などの安全なネットワークで自動ロックを一時停止する機能）を有効にした場合のみです。macOS で現在の Wi-Fi ネットワーク名を取得するには位置情報権限が必要ですが、位置情報の追跡や保存は一切行いません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch 仅在您启用安全 Wi-Fi（在家中等信任网络暂停自动锁屏）时请求定位权限。macOS 需要此权限才能读取当前 Wi-Fi 名称；AirLatch 从不追踪或保存您的位置信息。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirLatch 僅在您開啟安全 Wi-Fi（於家中等信任網路暫停自動鎖定）時使用定位權限。macOS 需要此權限才能讀取目前的 Wi-Fi 名稱；AirLatch 絕不會追蹤或儲存您的位置資訊。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

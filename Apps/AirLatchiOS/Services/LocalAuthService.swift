@@ -11,19 +11,19 @@ public final class LocalAuthService {
         let context = LAContext()
         var error: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
-            return "Passcode"
+            return String(localized: "Passcode")
         }
         switch context.biometryType {
         case .faceID:
-            return "Face ID"
+            return String(localized: "Face ID")
         case .touchID:
-            return "Touch ID"
+            return String(localized: "Touch ID")
         case .opticID:
-            return "Optic ID"
+            return String(localized: "Optic ID")
         case .none:
-            return "Passcode"
+            return String(localized: "Passcode")
         @unknown default:
-            return "Biometrics"
+            return String(localized: "Biometrics")
         }
     }
 
@@ -51,7 +51,7 @@ public final class LocalAuthService {
     /// Evaluates biometrics (falling back to device passcode when biometrics are unavailable).
     public func authenticate(reason: String) async throws {
         let context = LAContext()
-        context.localizedFallbackTitle = "Use Passcode"
+        context.localizedFallbackTitle = String(localized: "Use Passcode")
 
         var authError: NSError?
         let policy: LAPolicy = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &authError)

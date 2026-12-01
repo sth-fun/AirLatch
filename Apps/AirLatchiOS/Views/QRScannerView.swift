@@ -82,7 +82,7 @@ final class QRScannerViewController: UIViewController {
     }
 
     private func configureNavigationBar() {
-        title = "Scan Mac QR Code"
+        title = String(localized: "Scan Mac QR Code")
         navigationItem.leftBarButtonItem = UIBarButtonItem(
             barButtonSystemItem: .cancel,
             target: self,
@@ -97,7 +97,7 @@ final class QRScannerViewController: UIViewController {
 
     private func checkCameraAndStart() {
         guard AVCaptureDevice.default(for: .video) != nil else {
-            showFallbackMessage("Camera hardware is unavailable on this device. Paste the pairing link manually instead.")
+            showFallbackMessage(String(localized: "Camera hardware is unavailable on this device. Paste the pairing link manually instead."))
             return
         }
 
@@ -111,14 +111,14 @@ final class QRScannerViewController: UIViewController {
                     if granted {
                         self.startCaptureSession()
                     } else {
-                        self.showFallbackMessage("Camera permission was denied. Paste the pairing link manually or enable Camera in Settings.")
+                        self.showFallbackMessage(String(localized: "Camera permission was denied. Paste the pairing link manually or enable Camera in Settings."))
                     }
                 }
             }
         case .denied, .restricted:
-            showFallbackMessage("Camera permission is denied. Paste the pairing link manually or enable Camera in Settings.")
+            showFallbackMessage(String(localized: "Camera permission is denied. Paste the pairing link manually or enable Camera in Settings."))
         @unknown default:
-            showFallbackMessage("Camera is unavailable.")
+            showFallbackMessage(String(localized: "Camera is unavailable."))
         }
     }
 
@@ -127,13 +127,13 @@ final class QRScannerViewController: UIViewController {
               let input = try? AVCaptureDeviceInput(device: device),
               session.canAddInput(input)
         else {
-            showFallbackMessage("Unable to access the camera input.")
+            showFallbackMessage(String(localized: "Unable to access the camera input."))
             return
         }
 
         let output = AVCaptureMetadataOutput()
         guard session.canAddOutput(output) else {
-            showFallbackMessage("Unable to configure QR metadata scanner.")
+            showFallbackMessage(String(localized: "Unable to configure QR metadata scanner."))
             return
         }
 

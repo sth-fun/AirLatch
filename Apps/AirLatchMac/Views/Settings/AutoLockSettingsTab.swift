@@ -37,9 +37,9 @@ struct AutoLockSettingsTab: View {
                 )
 
                 HStack(spacing: 8) {
-                    presetButton(title: "Close · 2 m", meters: 2.0)
-                    presetButton(title: "Standard · 3.5 m", meters: 3.5)
-                    presetButton(title: "Far · 6 m", meters: 6.0)
+                    presetButton(title: String(localized: "Close · 2 m"), meters: 2.0)
+                    presetButton(title: String(localized: "Standard · 3.5 m"), meters: 3.5)
+                    presetButton(title: String(localized: "Far · 6 m"), meters: 6.0)
                     Spacer()
                     Button("Use Current Spot") {
                         controller.calibrateLockThresholdToCurrent()
@@ -89,8 +89,8 @@ struct AutoLockSettingsTab: View {
                 AirLatchHairline()
 
                 AirLatchMacToggleRow(
-                    title: "Don't lock during calls or meetings",
-                    subtitle: "Keeps screen awake while microphone or camera is active",
+                    title: String(localized: "Don't lock during calls or meetings"),
+                    subtitle: String(localized: "Keeps screen awake while microphone or camera is active"),
                     isOn: Binding(
                         get: { controller.config.suppressLockDuringMediaCalls },
                         set: { val in controller.updateConfig { $0.suppressLockDuringMediaCalls = val } }
@@ -100,8 +100,8 @@ struct AutoLockSettingsTab: View {
                 AirLatchHairline()
 
                 AirLatchMacToggleRow(
-                    title: "Don't lock while typing or moving mouse",
-                    subtitle: "Assumes you are actively using this Mac",
+                    title: String(localized: "Don't lock while typing or moving mouse"),
+                    subtitle: String(localized: "Assumes you are actively using this Mac"),
                     isOn: Binding(
                         get: { controller.config.inputActivityCooldownSeconds > 0 },
                         set: { enabled in
@@ -231,7 +231,7 @@ struct AutoLockSettingsTab: View {
                             .font(.system(size: 12.5, weight: .semibold))
                             .foregroundStyle(palette.text)
                         Spacer()
-                        Text(showAdvanced ? "Hide" : "Expand")
+                        Text(showAdvanced ? String(localized: "Hide") : String(localized: "Expand"))
                             .font(.system(size: 12))
                             .foregroundStyle(palette.muted)
                     }
@@ -259,7 +259,7 @@ struct AutoLockSettingsTab: View {
                                     .foregroundStyle(palette.muted)
                             }
                             Spacer()
-                            Button(calibrationButtonTitle(for: .oneMeter, idleTitle: "Sample 1 m")) {
+                            Button(calibrationButtonTitle(for: .oneMeter, idleTitle: String(localized: "Sample 1 m"))) {
                                 controller.startCalibration(for: .oneMeter)
                             }
                             .disabled(!controller.isCompanionAuthenticated || isCalibrating)
@@ -283,7 +283,7 @@ struct AutoLockSettingsTab: View {
                                     .foregroundStyle(palette.muted)
                             }
                             Spacer()
-                            Button(calibrationButtonTitle(for: .threeMeters, idleTitle: "Sample 3 m")) {
+                            Button(calibrationButtonTitle(for: .threeMeters, idleTitle: String(localized: "Sample 3 m"))) {
                                 controller.startCalibration(for: .threeMeters)
                             }
                             .disabled(!controller.isCompanionAuthenticated || isCalibrating)
@@ -310,9 +310,9 @@ struct AutoLockSettingsTab: View {
                                 .foregroundStyle(palette.text)
                             Spacer()
                             HStack(spacing: 6) {
-                                smoothingButton("Relaxed", preset: .steady)
-                                smoothingButton("Balanced", preset: .balanced)
-                                smoothingButton("Fast", preset: .responsive)
+                                smoothingButton(String(localized: "Relaxed"), preset: .steady)
+                                smoothingButton(String(localized: "Balanced"), preset: .balanced)
+                                smoothingButton(String(localized: "Fast"), preset: .responsive)
                             }
                         }
 
@@ -343,11 +343,11 @@ struct AutoLockSettingsTab: View {
         let slopeValue = String(format: "%.2f", controller.config.pathLossExponent)
 
         return HStack(spacing: 12) {
-            telemetryStat("Live RSSI", value: liveRSSIValue, palette: palette)
+            telemetryStat(String(localized: "Live RSSI"), value: liveRSSIValue, palette: palette)
             Spacer()
-            telemetryStat("1 m Ref", value: refValue, palette: palette)
+            telemetryStat(String(localized: "1 m Ref"), value: refValue, palette: palette)
             Spacer()
-            telemetryStat("Slope n", value: slopeValue, palette: palette)
+            telemetryStat(String(localized: "Slope n"), value: slopeValue, palette: palette)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
@@ -383,7 +383,7 @@ struct AutoLockSettingsTab: View {
     private func calibrationButtonTitle(for point: DistanceCalibrationPoint, idleTitle: String) -> String {
         if case .sampling(let activePoint, let collected, let target) = controller.calibrationStatus,
            activePoint == point {
-            return "Sampling \(collected)/\(target)..."
+            return String(localized: "Sampling \(collected)/\(target)...")
         }
         return idleTitle
     }
@@ -394,7 +394,7 @@ struct AutoLockSettingsTab: View {
             return nil
         case .sampling(let point, let collected, let target):
             return (
-                "Hold still at \(Int(point.distanceMeters)) m while AirLatch samples BLE signal (\(collected)/\(target))...",
+                String(localized: "Hold still at \(Int(point.distanceMeters)) m while AirLatch samples BLE signal (\(collected)/\(target))..."),
                 palette.sky
             )
         case .completed(let message):
@@ -424,14 +424,14 @@ struct AutoLockSettingsTab: View {
     private var distanceSummaryText: String {
         let lockLabel = ProximityDistanceEstimator.formatMeters(displayedLockDistanceMeters)
         if controller.config.unlockMode == .lockOnly {
-            return "Your Mac locks automatically once your iPhone stays farther than \(lockLabel)."
+            return String(localized: "Your Mac locks automatically once your iPhone stays farther than \(lockLabel).")
         }
         var previewConfig = controller.config
         if let sliderPreviewMeters {
             previewConfig.setAwayLockDistanceMeters(sliderPreviewMeters)
         }
         let unlockLabel = ProximityDistanceEstimator.formatMeters(previewConfig.unlockDistanceMeters)
-        return "Locks past \(lockLabel), and unlocks again when you return within \(unlockLabel)."
+        return String(localized: "Locks past \(lockLabel), and unlocks again when you return within \(unlockLabel).")
     }
 
     private func addEnteredSSID() {

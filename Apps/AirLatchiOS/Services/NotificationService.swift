@@ -101,20 +101,20 @@ public final class NotificationService {
         // Default Mode 3 action: requires device authentication when locked, executes in background without opening the app.
         let standardApprove = UNNotificationAction(
             identifier: Self.approveStandardActionID,
-            title: "Unlock Mac",
+            title: String(localized: "Unlock Mac"),
             options: [.authenticationRequired]
         )
 
         // High-security optional action: brings AirLatch to foreground so LAContext performs explicit Face ID verification.
         let forcedFaceIDApprove = UNNotificationAction(
             identifier: Self.approveForcedFaceIDActionID,
-            title: "Unlock Mac",
+            title: String(localized: "Unlock Mac"),
             options: [.foreground, .authenticationRequired]
         )
 
         let denyAction = UNNotificationAction(
             identifier: Self.denyActionID,
-            title: "Ignore",
+            title: String(localized: "Ignore"),
             options: [.destructive]
         )
 
@@ -171,8 +171,8 @@ public final class NotificationService {
         forceBiometryConfirmation: Bool
     ) {
         let content = UNMutableNotificationContent()
-        content.title = "Unlock \(macName)?"
-        content.body = "Tap Unlock Mac to confirm proximity unlock."
+        content.title = String(localized: "Unlock \(macName)?")
+        content.body = String(localized: "Tap Unlock Mac to confirm proximity unlock.")
         content.sound = .default
         content.categoryIdentifier = forceBiometryConfirmation
             ? Self.forcedFaceIDUnlockCategoryID
@@ -201,8 +201,8 @@ public final class NotificationService {
 
     public func postMacAutoLockedNotification(macName: String) {
         let content = UNMutableNotificationContent()
-        content.title = "\(macName) Locked"
-        content.body = "AirLatch locked your Mac automatically when you moved away."
+        content.title = String(localized: "\(macName) Locked")
+        content.body = String(localized: "AirLatch locked your Mac automatically when you moved away.")
         content.sound = .default
 
         let request = UNNotificationRequest(

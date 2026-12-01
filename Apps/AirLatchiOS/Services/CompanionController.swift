@@ -85,7 +85,7 @@ public final class CompanionController {
     }
 
     public var displayMacName: String {
-        latestMacStatus?.macName ?? pairingPayload?.macName ?? "Paired Mac"
+        latestMacStatus?.macName ?? pairingPayload?.macName ?? String(localized: "Paired Mac")
     }
 
     public var isMacConnected: Bool {
@@ -99,7 +99,7 @@ public final class CompanionController {
             let payload = try PairingPayload.from(pairingURLString: rawString)
             try applyPairedPayload(payload)
         } catch {
-            errorBanner = "Invalid pairing link or QR payload."
+            errorBanner = String(localized: "Invalid pairing link or QR payload.")
         }
     }
 
@@ -108,7 +108,7 @@ public final class CompanionController {
             let payload = try PairingPayload.from(pairingURL: url)
             try applyPairedPayload(payload)
         } catch {
-            errorBanner = "Invalid AirLatch pairing URL."
+            errorBanner = String(localized: "Invalid AirLatch pairing URL.")
         }
     }
 
@@ -132,7 +132,7 @@ public final class CompanionController {
         latestMacStatus = nil
         clearPendingRequest()
         errorBanner = nil
-        infoBanner = "Paired with \(payload.macName)."
+        infoBanner = String(localized: "Paired with \(payload.macName).")
         syncPeripheralConfiguration()
 
         Task {
@@ -146,7 +146,7 @@ public final class CompanionController {
         Task {
             let sent = await peripheralManager.sendCommand(.lock())
             if !sent {
-                errorBanner = "Mac is not connected over Bluetooth."
+                errorBanner = String(localized: "Mac is not connected over Bluetooth.")
             }
         }
     }
@@ -155,14 +155,14 @@ public final class CompanionController {
         Task {
             do {
                 if requireFaceIDForUnlock {
-                    try await localAuth.authenticate(reason: "Verify to unlock \(displayMacName)")
+                    try await localAuth.authenticate(reason: String(localized: "Verify to unlock \(displayMacName)"))
                 }
                 let sent = await peripheralManager.sendCommand(.unlock())
                 if !sent {
-                    errorBanner = "Mac is not connected over Bluetooth."
+                    errorBanner = String(localized: "Mac is not connected over Bluetooth.")
                 }
             } catch {
-                errorBanner = "Authentication cancelled."
+                errorBanner = String(localized: "Authentication cancelled.")
             }
         }
     }
@@ -175,7 +175,7 @@ public final class CompanionController {
                 : .pause(durationSeconds: 30 * 60)
             let sent = await peripheralManager.sendCommand(command)
             if !sent {
-                errorBanner = "Mac is not connected over Bluetooth."
+                errorBanner = String(localized: "Mac is not connected over Bluetooth.")
             }
         }
     }
@@ -184,14 +184,14 @@ public final class CompanionController {
         guard let pending = pendingUnlockRequest else { return }
         guard Date() <= pending.expiresAt else {
             clearPendingRequest()
-            errorBanner = "Unlock request expired."
+            errorBanner = String(localized: "Unlock request expired.")
             return
         }
 
         Task {
             do {
                 if requireBiometryCheck && requireFaceIDForUnlock {
-                    try await localAuth.authenticate(reason: "Verify to unlock \(pending.macName)")
+                    try await localAuth.authenticate(reason: String(localized: "Verify to unlock \(pending.macName)"))
                 }
                 let sent = await peripheralManager.sendCommand(
                     .approveUnlock(challengeID: pending.challengeID)
@@ -200,10 +200,10 @@ public final class CompanionController {
                     clearPendingRequest()
                     errorBanner = nil
                 } else {
-                    errorBanner = "Mac disconnected before approval could be sent."
+                    errorBanner = String(localized: "Mac disconnected before approval could be sent.")
                 }
             } catch {
-                errorBanner = "Authentication failed or cancelled."
+                errorBanner = String(localized: "Authentication failed or cancelled.")
             }
         }
     }
@@ -311,17 +311,17 @@ public final class CompanionController {
             if let expiresAt, Date() > expiresAt {
                 clearPendingRequest()
                 notifications.clearUnlockRequestNotification(challengeID: challengeID)
-                errorBanner = "Unlock request expired."
+                errorBanner = String(localized: "Unlock request expired.")
                 return
             }
             do {
-                try await localAuth.authenticate(reason: "Verify to unlock \(displayMacName)")
+                try await localAuth.authenticate(reason: String(localized: "Verify to unlock \(displayMacName)"))
                 _ = await peripheralManager.sendCommand(.approveUnlock(challengeID: challengeID))
                 clearPendingRequest()
                 notifications.clearUnlockRequestNotification(challengeID: challengeID)
                 errorBanner = nil
             } catch {
-                errorBanner = "Biometric verification cancelled."
+                errorBanner = String(localized: "Biometric verification cancelled.")
             }
 
         case .openConfirmationPrompt(let challengeID, let macName, let expiresAt):
@@ -329,7 +329,7 @@ public final class CompanionController {
             guard Date() <= resolvedExpiry else {
                 clearPendingRequest()
                 notifications.clearUnlockRequestNotification(challengeID: challengeID)
-                errorBanner = "Unlock request expired."
+                errorBanner = String(localized: "Unlock request expired.")
                 return
             }
             if pendingUnlockRequest?.challengeID != challengeID {

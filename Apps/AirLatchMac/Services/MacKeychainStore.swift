@@ -14,16 +14,16 @@ public enum MacKeychainError: Error, LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .emptyPassword:
-            return "Password cannot be empty."
+            return String(localized: "Password cannot be empty.")
         case .passwordVerificationFailed:
-            return "The entered password does not match your macOS login password."
+            return String(localized: "The entered password does not match your macOS login password.")
         case .openDirectoryUnavailable(let detail):
-            return "Unable to verify password against local macOS account: \(detail)"
+            return String(localized: "Unable to verify password against local macOS account: \(detail)")
         case .encodingFailed:
-            return "Failed to encode credential payload."
+            return String(localized: "Failed to encode credential payload.")
         case .keychainFailure(let status):
             let message = SecCopyErrorMessageString(status, nil) as String? ?? "OSStatus \(status)"
-            return "Keychain error: \(message)"
+            return String(localized: "Keychain error: \(message)")
         }
     }
 }

@@ -151,7 +151,7 @@ struct AirLatchMacPill: View {
 /// Prototype 40x22 pt capsule toggle switch replacing oversized native macOS toggles.
 struct AirLatchMacSwitch: View {
     @Binding var isOn: Bool
-    var accessibilityLabel: String = "Toggle"
+    var accessibilityLabel: String = String(localized: "Toggle")
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isEnabled) private var isEnabled
@@ -180,7 +180,7 @@ struct AirLatchMacSwitch: View {
         .buttonStyle(.plain)
         .opacity(isEnabled ? 1.0 : 0.5)
         .accessibilityLabel(accessibilityLabel)
-        .accessibilityValue(isOn ? "On" : "Off")
+        .accessibilityValue(isOn ? String(localized: "On") : String(localized: "Off"))
         .accessibilityAddTraits(.isToggle)
     }
 }

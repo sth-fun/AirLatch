@@ -259,7 +259,7 @@ struct CompanionHomeView: View {
                     copyMacDownloadLink()
                 } label: {
                     Label(
-                        didCopyMacLink ? "Copied" : "Copy Link",
+                        didCopyMacLink ? String(localized: "Copied") : String(localized: "Copy Link"),
                         systemImage: didCopyMacLink ? "checkmark" : "doc.on.doc"
                     )
                 }
@@ -395,11 +395,13 @@ struct CompanionHomeView: View {
 
             if let status = controller.latestMacStatus {
                 AirLatchIOSPill(
-                    text: status.lockStatus == .locked ? "Locked" : "Unlocked",
+                    text: status.lockStatus == .locked
+                        ? String(localized: "Locked")
+                        : String(localized: "Unlocked"),
                     tone: status.lockStatus == .locked ? .amber : .green
                 )
             } else if controller.peripheralManager.connectionState == .advertising {
-                AirLatchIOSPill(text: "Ready", tone: .sky)
+                AirLatchIOSPill(text: String(localized: "Ready"), tone: .sky)
             }
         }
         .padding(16)
@@ -483,13 +485,17 @@ struct CompanionHomeView: View {
             controller.togglePause30Minutes()
         } label: {
             HStack {
-                Text(isPaused ? "Resume Auto-Lock" : "Pause Auto-Lock for 30 Minutes")
+                Text(
+                    isPaused
+                        ? String(localized: "Resume Auto-Lock")
+                        : String(localized: "Pause Auto-Lock for 30 Minutes")
+                )
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(isPaused ? palette.emeraldText : palette.text)
 
                 Spacer()
 
-                Text(isPaused ? "Active" : "Snooze")
+                Text(isPaused ? String(localized: "Active") : String(localized: "Snooze"))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(palette.muted)
             }
@@ -504,15 +510,23 @@ struct CompanionHomeView: View {
 
     private func preferencesCard(palette: AirLatchIOSPalette) -> some View {
         VStack(spacing: 0) {
-            toggleRow(title: "Keep Active in Background", isOn: $controller.isBeaconEnabled, palette: palette)
+            toggleRow(
+                title: String(localized: "Keep Active in Background"),
+                isOn: $controller.isBeaconEnabled,
+                palette: palette
+            )
             hairlineDivider(palette: palette)
             toggleRow(
-                title: "Require \(controller.localAuth.biometryDisplayName) Every Time",
+                title: String(localized: "Require \(controller.localAuth.biometryDisplayName) Every Time"),
                 isOn: $controller.requireFaceIDForUnlock,
                 palette: palette
             )
             hairlineDivider(palette: palette)
-            toggleRow(title: "Notify When Mac Auto-Locks", isOn: $controller.notifyOnMacAutoLock, palette: palette)
+            toggleRow(
+                title: String(localized: "Notify When Mac Auto-Locks"),
+                isOn: $controller.notifyOnMacAutoLock,
+                palette: palette
+            )
 
             if controller.notifications.authorizationStatus != .authorized {
                 hairlineDivider(palette: palette)
@@ -556,8 +570,8 @@ struct CompanionHomeView: View {
     private func mode3ConfirmationCard(_ request: PendingUnlockRequest, palette: AirLatchIOSPalette) -> some View {
         let requiresBiometry = controller.requireFaceIDForUnlock
         let promptText = requiresBiometry
-            ? "You're back near your desk. Tap Unlock to authenticate with \(controller.localAuth.biometryDisplayName)."
-            : "You're back near your desk. Tap Unlock to unlock your Mac."
+            ? String(localized: "You're back near your desk. Tap Unlock to authenticate with \(controller.localAuth.biometryDisplayName).")
+            : String(localized: "You're back near your desk. Tap Unlock to unlock your Mac.")
         let unlockIcon = requiresBiometry ? controller.localAuth.biometrySystemImage : "lock.open.fill"
 
         return VStack(spacing: 16) {
@@ -568,7 +582,7 @@ struct CompanionHomeView: View {
 
                 Spacer()
 
-                AirLatchIOSPill(text: "\(controller.pendingCountdownSeconds)s", tone: .amber)
+                AirLatchIOSPill(text: String(localized: "\(controller.pendingCountdownSeconds)s"), tone: .amber)
             }
 
             VStack(spacing: 10) {
@@ -636,13 +650,13 @@ struct CompanionHomeView: View {
         case .bluetoothUnavailable(let detail):
             return (detail, .rose)
         case .unpaired:
-            return ("Not Paired", .muted)
+            return (String(localized: "Not Paired"), .muted)
         case .disabled:
-            return ("Paused", .muted)
+            return (String(localized: "Paused"), .muted)
         case .advertising:
-            return ("Waiting for Mac", .sky)
+            return (String(localized: "Waiting for Mac"), .sky)
         case .centralAuthenticated:
-            return ("Connected", .green)
+            return (String(localized: "Connected"), .green)
         }
     }
 
@@ -651,19 +665,19 @@ struct CompanionHomeView: View {
         case .bluetoothUnavailable(let detail):
             return detail
         case .advertising:
-            return "Ready nearby · Waiting for Mac"
+            return String(localized: "Ready nearby · Waiting for Mac")
         case .disabled:
-            return "Background beacon paused"
+            return String(localized: "Background beacon paused")
         default:
-            return "Not connected"
+            return String(localized: "Not connected")
         }
     }
 
     private func modeLabel(_ mode: UnlockMode) -> String {
         switch mode {
-        case .lockOnly: return "Lock Only"
-        case .autoUnlock: return "Auto Unlock"
-        case .confirmOnIPhone: return "Confirm"
+        case .lockOnly: return String(localized: "Lock Only")
+        case .autoUnlock: return String(localized: "Auto Unlock")
+        case .confirmOnIPhone: return String(localized: "Confirm")
         }
     }
 

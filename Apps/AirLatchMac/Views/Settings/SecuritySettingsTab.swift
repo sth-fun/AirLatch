@@ -47,7 +47,7 @@ struct SecuritySettingsTab: View {
                             Button("Remove", role: .destructive) {
                                 controller.clearMacPassword()
                                 isEditingPassword = false
-                                passwordFeedback = ("Saved password removed.", false)
+                                passwordFeedback = (String(localized: "Saved password removed."), false)
                             }
                             .buttonStyle(AirLatchMacButtonStyle(variant: .danger))
                         }
@@ -71,7 +71,7 @@ struct SecuritySettingsTab: View {
                                 savePassword()
                             }
 
-                        Button(isVerifyingPassword ? "Saving..." : "Save") {
+                        Button(isVerifyingPassword ? String(localized: "Saving...") : String(localized: "Save")) {
                             savePassword()
                         }
                         .disabled(passwordInput.isEmpty || isVerifyingPassword)
@@ -107,8 +107,8 @@ struct SecuritySettingsTab: View {
 
             VStack(spacing: 0) {
                 permissionRow(
-                    title: "Bluetooth",
-                    detail: "Required to measure how close your iPhone is.",
+                    title: String(localized: "Bluetooth"),
+                    detail: String(localized: "Required to measure how close your iPhone is."),
                     granted: controller.permissions.bluetooth == .authorized,
                     isOptional: false,
                     palette: palette
@@ -122,8 +122,8 @@ struct SecuritySettingsTab: View {
                 AirLatchHairline()
 
                 permissionRow(
-                    title: "Accessibility",
-                    detail: "Lets AirLatch enter your saved password on the lock screen.",
+                    title: String(localized: "Accessibility"),
+                    detail: String(localized: "Lets AirLatch enter your saved password on the lock screen."),
                     granted: controller.permissions.accessibility,
                     isOptional: controller.config.unlockMode == .lockOnly,
                     palette: palette
@@ -144,8 +144,8 @@ struct SecuritySettingsTab: View {
                 AirLatchHairline()
 
                 permissionRow(
-                    title: "Location",
-                    detail: "Only for Safe Wi-Fi (pausing auto-lock at home). macOS requires it to read Wi-Fi names — never tracks location.",
+                    title: String(localized: "Location"),
+                    detail: String(localized: "Only for Safe Wi-Fi (pausing auto-lock at home). macOS requires it to read Wi-Fi names — never tracks location."),
                     granted: controller.permissions.location == .authorized,
                     isOptional: controller.config.trustedWiFiSSIDs.isEmpty,
                     palette: palette
@@ -166,8 +166,8 @@ struct SecuritySettingsTab: View {
                 AirLatchHairline()
 
                 permissionRow(
-                    title: "Notifications",
-                    detail: "Alerts you if automatic unlock fails or needs attention.",
+                    title: String(localized: "Notifications"),
+                    detail: String(localized: "Alerts you if automatic unlock fails or needs attention."),
                     granted: controller.permissions.notifications == .authorized,
                     isOptional: true,
                     palette: palette
@@ -195,9 +195,9 @@ struct SecuritySettingsTab: View {
     private var passwordContextCaption: String {
         switch controller.config.unlockMode {
         case .lockOnly:
-            return "Optional in Lock Only mode. Needed only for Auto Unlock, Confirm on iPhone, or Remote Unlock."
+            return String(localized: "Optional in Lock Only mode. Needed only for Auto Unlock, Confirm on iPhone, or Remote Unlock.")
         case .autoUnlock, .confirmOnIPhone:
-            return "Stored locally in this Mac's Keychain so AirLatch can enter your password on the lock screen."
+            return String(localized: "Stored locally in this Mac's Keychain so AirLatch can enter your password on the lock screen.")
         }
     }
 
@@ -210,7 +210,9 @@ struct SecuritySettingsTab: View {
         @ViewBuilder action: () -> Action
     ) -> some View {
         let tone: AirLatchMacPillTone = granted ? .green : (isOptional ? .muted : .amber)
-        let badgeText = granted ? "Allowed" : (isOptional ? "Optional" : "Required")
+        let badgeText = granted
+            ? String(localized: "Allowed")
+            : (isOptional ? String(localized: "Optional") : String(localized: "Required"))
 
         return HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
@@ -244,7 +246,7 @@ struct SecuritySettingsTab: View {
                 try await controller.verifyAndSaveMacPassword(candidate)
                 passwordInput = ""
                 isEditingPassword = false
-                passwordFeedback = ("Password verified and saved locally.", false)
+                passwordFeedback = (String(localized: "Password verified and saved locally."), false)
             } catch {
                 passwordShakeCount += 1
                 passwordFeedback = (error.localizedDescription, true)

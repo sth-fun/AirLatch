@@ -420,6 +420,27 @@ public final class MacSystemBridge: NSObject, CLLocationManagerDelegate {
         NSWorkspace.shared.open(url)
     }
 
+    /// Launches a fresh instance of AirLatch to pick up updated localization defaults, then terminates cleanly.
+    public func relaunchApplication(
+        onFailure: @escaping @MainActor @Sendable (String) -> Void
+    ) {
+        let config = NSWorkspace.OpenConfiguration()
+        config.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(
+            at: Bundle.main.bundleURL,
+            configuration: config
+        ) { _, error in
+            let errorMessage = error?.localizedDescription
+            Task { @MainActor in
+                if let errorMessage {
+                    onFailure(errorMessage)
+                } else {
+                    NSApp.terminate(nil)
+                }
+            }
+        }
+    }
+
     public var isLaunchAtLoginEnabled: Bool {
         SMAppService.mainApp.status == .enabled
     }

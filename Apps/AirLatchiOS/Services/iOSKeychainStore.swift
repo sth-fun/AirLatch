@@ -10,10 +10,10 @@ public enum iOSKeychainError: Error, LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .encodingFailed:
-            return "Failed to encode pairing payload."
+            return String(localized: "Failed to encode pairing payload.")
         case .keychainFailure(let status):
             let message = SecCopyErrorMessageString(status, nil) as String? ?? "OSStatus \(status)"
-            return "Keychain error: \(message)"
+            return String(localized: "Keychain error: \(message)")
         }
     }
 }

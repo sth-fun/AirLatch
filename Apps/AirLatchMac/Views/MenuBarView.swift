@@ -66,7 +66,7 @@ struct MenuBarView: View {
                     get: { controller.config.isEnabled },
                     set: { controller.setMonitoringEnabled($0) }
                 ),
-                accessibilityLabel: "Enable AirLatch"
+                accessibilityLabel: String(localized: "Enable AirLatch")
             )
         }
     }
@@ -208,9 +208,9 @@ struct MenuBarView: View {
                 )
 
                 HStack(spacing: 6) {
-                    lockPresetButton("Close", meters: 2.0)
-                    lockPresetButton("Standard", meters: 3.5)
-                    lockPresetButton("Far", meters: 6.0)
+                    lockPresetButton(String(localized: "Close"), meters: 2.0)
+                    lockPresetButton(String(localized: "Standard"), meters: 3.5)
+                    lockPresetButton(String(localized: "Far"), meters: 6.0)
                 }
             }
         }
@@ -256,7 +256,7 @@ struct MenuBarView: View {
                                 .font(.system(size: 11.5).monospacedDigit())
                                 .foregroundStyle(palette.muted)
                         } else {
-                            Text(snapshot.isEnabled ? "Offline" : "Off")
+                            Text(snapshot.isEnabled ? String(localized: "Offline") : String(localized: "Off"))
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(palette.subtle)
                         }
@@ -471,26 +471,26 @@ struct MenuBarView: View {
     private func statusPillPresentation(at now: Date) -> (text: String, tone: AirLatchMacPillTone) {
         switch controller.state {
         case .disabled:
-            return ("Off", .muted)
+            return (String(localized: "Off"), .muted)
         case .paused(let until):
             if let until {
                 let remainingMinutes = max(1, Int(ceil(until.timeIntervalSince(now) / 60)))
-                return ("Paused · \(remainingMinutes)m", .sky)
+                return (String(localized: "Paused · \(remainingMinutes)m"), .sky)
             }
-            return ("Paused", .sky)
+            return (String(localized: "Paused"), .sky)
         case .trustedNetwork:
-            return ("Safe Wi-Fi", .sky)
+            return (String(localized: "Safe Wi-Fi"), .sky)
         case .awayPending(_, let lockAt):
             let remaining = max(0, Int(ceil(lockAt.timeIntervalSince(now))))
-            return ("Locking in \(remaining)s", .amber)
+            return (String(localized: "Locking in \(remaining)s"), .amber)
         case .awayLocked, .manualLockedWaitDeparture:
-            return ("Locked", .amber)
+            return (String(localized: "Locked"), .amber)
         case .awaitingIPhoneConfirm:
-            return ("Confirm on iPhone", .amber)
+            return (String(localized: "Confirm on iPhone"), .amber)
         case .present:
             return controller.isCompanionAuthenticated
-                ? ("Connected", .green)
-                : ("Offline", .muted)
+                ? (String(localized: "Connected"), .green)
+                : (String(localized: "Offline"), .muted)
         }
     }
 
@@ -507,9 +507,9 @@ struct MenuBarView: View {
 
     private func modeTitle(_ mode: UnlockMode) -> String {
         switch mode {
-        case .lockOnly: return "Lock Only"
-        case .autoUnlock: return "Auto Unlock"
-        case .confirmOnIPhone: return "Confirm on iPhone"
+        case .lockOnly: return String(localized: "Lock Only")
+        case .autoUnlock: return String(localized: "Auto Unlock")
+        case .confirmOnIPhone: return String(localized: "Confirm on iPhone")
         }
     }
 

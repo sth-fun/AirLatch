@@ -118,7 +118,7 @@ struct AirLatchIOSPill: View {
 
 struct AirLatchIOSSwitch: View {
     @Binding var isOn: Bool
-    var accessibilityLabel: String = "Toggle"
+    var accessibilityLabel: String = String(localized: "Toggle")
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isEnabled) private var isEnabled
@@ -148,7 +148,7 @@ struct AirLatchIOSSwitch: View {
         .opacity(isEnabled ? 1.0 : 0.45)
         .sensoryFeedback(.selection, trigger: isOn)
         .accessibilityLabel(accessibilityLabel)
-        .accessibilityValue(isOn ? "On" : "Off")
+        .accessibilityValue(isOn ? String(localized: "On") : String(localized: "Off"))
         .accessibilityAddTraits(.isToggle)
     }
 }

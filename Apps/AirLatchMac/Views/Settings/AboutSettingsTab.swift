@@ -37,12 +37,12 @@ struct AboutSettingsTab: View {
 
                     HStack(spacing: 8) {
                         AirLatchMacPill(
-                            text: "Version \(appVersion) (Build \(buildNumber))",
+                            text: String(localized: "Version \(appVersion) (Build \(buildNumber))"),
                             tone: .green
                         )
                         .monospacedDigit()
 
-                        Button(copiedVersion ? "Copied" : "Copy Version") {
+                        Button(copiedVersion ? String(localized: "Copied") : String(localized: "Copy Version")) {
                             copyVersionSummary()
                         }
                         .buttonStyle(AirLatchMacButtonStyle(variant: .neutral, compact: true))
@@ -56,18 +56,26 @@ struct AboutSettingsTab: View {
             .airLatchMacCard()
 
             VStack(alignment: .leading, spacing: 8) {
-                settingsSectionLabel("Details", palette: palette)
+                settingsSectionLabel(String(localized: "Details"), palette: palette)
 
                 VStack(spacing: 0) {
-                    detailRow(label: "Version", value: appVersion, palette: palette)
+                    detailRow(label: String(localized: "Version"), value: appVersion, palette: palette)
                     AirLatchHairline()
-                    detailRow(label: "Build", value: buildNumber, palette: palette)
+                    detailRow(label: String(localized: "Build"), value: buildNumber, palette: palette)
                     AirLatchHairline()
-                    detailRow(label: "Protocol", value: "v\(BLEConstants.protocolVersion) · Local BLE Only", palette: palette)
+                    detailRow(
+                        label: String(localized: "Protocol"),
+                        value: String(localized: "v\(BLEConstants.protocolVersion) · Local BLE Only"),
+                        palette: palette
+                    )
                     AirLatchHairline()
-                    detailRow(label: "Encryption", value: "ChaCha20-Poly1305 + HMAC-SHA256", palette: palette)
+                    detailRow(label: String(localized: "Encryption"), value: "ChaCha20-Poly1305 + HMAC-SHA256", palette: palette)
                     AirLatchHairline()
-                    detailRow(label: "Credential Storage", value: "Local Keychain Only (Never Synced)", palette: palette)
+                    detailRow(
+                        label: String(localized: "Credential Storage"),
+                        value: String(localized: "Local Keychain Only (Never Synced)"),
+                        palette: palette
+                    )
                 }
                 .airLatchMacCard()
             }
