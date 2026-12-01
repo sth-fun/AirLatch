@@ -113,13 +113,6 @@ def _parse_csv_tokens(raw: str | tuple[str, ...] | list[str] | None) -> list[str
     return deduped
 
 
-def _fetch_optional_response(client: Any, path: str) -> dict[str, Any] | None:
-    if hasattr(client, "get_optional_response"):
-        return client.get_optional_response(path)
-    resp = client.request("GET", path)
-    return resp if isinstance(resp, dict) else None
-
-
 def _fetch_optional(client: Any, path: str) -> dict[str, Any] | None:
     if hasattr(client, "get_optional"):
         return client.get_optional(path)
@@ -155,30 +148,14 @@ def check_url_reachable(url: str, timeout: float = 10.0) -> tuple[bool, str]:
     return False, "unreachable"
 
 
-def _extract_pre_release_version(
-    client: Any,
-    build_item: dict[str, Any],
-    build_resp: dict[str, Any] | None,
-) -> str:
-    included = (build_resp or {}).get("included") or []
-    rel_data = ((build_item.get("relationships") or {}).get("preReleaseVersion") or {}).get("data")
-    rel_id = str(rel_data.get("id") or "") if isinstance(rel_data, dict) else ""
-
-    for inc in included:
-        if not isinstance(inc, dict) or inc.get("type") != "preReleaseVersions":
-            continue
-        if rel_id and str(inc.get("id") or "") != rel_id:
-            continue
-        ver = str((inc.get("attributes") or {}).get("version") or "").strip()
-        if ver:
-            return ver
-
+def _extract_pre_release_version(client: Any, build_item: dict[str, Any]) -> str:
     build_id = str(build_item.get("id") or "").strip()
-    if build_id:
-        pre = _fetch_optional(client, f"/builds/{build_id}/preReleaseVersion")
-        if pre is not None:
-            return str((pre.get("attributes") or {}).get("version") or "").strip()
-    return ""
+    if not build_id:
+        return ""
+    pre = _fetch_optional(client, f"/builds/{build_id}/preReleaseVersion")
+    if pre is None:
+        return ""
+    return str((pre.get("attributes") or {}).get("version") or "").strip()
 
 
 def _resolve_submission_item_version_id(item: dict[str, Any]) -> str:
@@ -265,12 +242,9 @@ def run_readiness_checks(
     )
 
     # 4. Attached build & export compliance
-    build_resp = _fetch_optional_response(
-        client, f"/appStoreVersions/{ver_id}/build?include=preReleaseVersion"
-    )
-    build_item = build_resp.get("data") if isinstance(build_resp, dict) else None
+    build_item = _fetch_optional(client, f"/appStoreVersions/{ver_id}/build")
     build_version = ""
-    if not isinstance(build_item, dict):
+    if build_item is None:
         checks.append(
             CheckItem(
                 "attached_build",
@@ -285,7 +259,7 @@ def run_readiness_checks(
         processing_state = str(b_attrs.get("processingState") or "").strip()
         expired = b_attrs.get("expired")
         uses_non_exempt = b_attrs.get("usesNonExemptEncryption")
-        pre_ver = _extract_pre_release_version(client, build_item, build_resp)
+        pre_ver = _extract_pre_release_version(client, build_item)
 
         build_issues: list[str] = []
         if processing_state != "VALID":
@@ -691,7 +665,9 @@ def submit_for_review(
             raise SyncError("Failed to create reviewSubmission in App Store Connect.")
         print(f"[CREATE] reviewSubmission {sub_id}")
 
-    existing_items = client.get_all(f"/reviewSubmissions/{sub_id}/items?limit=50")
+    existing_items = client.get_all(
+        f"/reviewSubmissions/{sub_id}/items?include=appStoreVersion&limit=50"
+    )
     already_linked = any(
         _resolve_submission_item_version_id(it) == report.version_id for it in existing_items
     )

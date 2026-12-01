@@ -57,17 +57,12 @@ class FakeASCReviewClient:
                 "expired": False,
                 "usesNonExemptEncryption": False,
             },
-            "relationships": {
-                "preReleaseVersion": {"data": {"type": "preReleaseVersions", "id": "pre-101"}}
-            },
         }
-        self.build_included: list[dict[str, Any]] = [
-            {
-                "id": "pre-101",
-                "type": "preReleaseVersions",
-                "attributes": {"version": "1.0.1"},
-            }
-        ]
+        self.pre_release_version: dict[str, Any] | None = {
+            "id": "pre-101",
+            "type": "preReleaseVersions",
+            "attributes": {"version": "1.0.1"},
+        }
 
         self.app_info: dict[str, Any] = {
             "id": "info-draft",
@@ -159,12 +154,14 @@ class FakeASCReviewClient:
     def get_optional_response(self, path: str) -> dict[str, Any] | None:
         base_path = path.split("?", 1)[0]
         if base_path == "/appStoreVersions/ver-101/build":
+            assert "include=" not in path, f"Illegal include param on /build endpoint: {path}"
             if self.build_data is None:
                 return None
-            return {
-                "data": copy.deepcopy(self.build_data),
-                "included": copy.deepcopy(self.build_included),
-            }
+            return {"data": copy.deepcopy(self.build_data)}
+        if base_path == "/builds/build-41/preReleaseVersion":
+            if self.pre_release_version is None:
+                return None
+            return {"data": copy.deepcopy(self.pre_release_version)}
         if base_path == "/appStoreVersions/ver-101/appStoreReviewDetail":
             if self.review_detail is None:
                 return None
@@ -415,7 +412,7 @@ class ASCSubmitReviewTests(unittest.TestCase):
             ),
             (
                 "build_marketing_version_mismatch",
-                lambda c: c.build_included[0]["attributes"].update({"version": "1.0.0"}),
+                lambda c: c.pre_release_version["attributes"].update({"version": "1.0.0"}),
                 {},
             ),
             (
