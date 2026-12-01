@@ -121,6 +121,7 @@ gh release view vX.Y.Z --json tagName,name,isDraft,url,assets --jq '{tag: .tagNa
 
 Expected assets for build `#N`:
 - `AirLatch-vX.Y.Z-buildN-macos.dmg`
+- `appcast.xml` (signed with `SPARKLE_EDDSA_PRIVATE_KEY` when configured)
 
 - If iOS TestFlight secrets are configured in GitHub Actions, `release.yml` also archives `AirLatchiOS` and uploads the build to App Store Connect / TestFlight automatically.
 
@@ -142,7 +143,7 @@ git -C "$STHFUN_SITE_DIR" pull --ff-only origin main
 
    If `SthFun-Site` is unavailable locally, remind the user to update `SthFun-Site` manually.
 
-2. Update the files below using the published `vX.Y.Z`, build `#N`, DMG filename (`AirLatch-vX.Y.Z-buildN-macos.dmg`), byte `size` and formatted MB (`(bytes / (1024 * 1024)).toFixed(2)`), download `url`, `releaseUrl` (`https://github.com/sth-fun/AirLatch/releases/tag/vX.Y.Z`), and 64-char `sha256` (stripping any `sha256:` prefix):
+2. Update the files below using the published `vX.Y.Z`, build `#N`, DMG filename (`AirLatch-vX.Y.Z-buildN-macos.dmg`), byte `size` and formatted MB (`(bytes / (1024 * 1024)).toFixed(2)`), Cloudflare proxy download URL `https://airlatch.sthfun.app/downloads/vX.Y.Z/AirLatch-vX.Y.Z-buildN-macos.dmg`, `releaseUrl` (`https://github.com/sth-fun/AirLatch/releases/tag/vX.Y.Z`), and 64-char `sha256` (stripping any `sha256:` prefix):
    - `src/worker.js` — update `AIRLATCH_FALLBACK` (`tag`, `version`, `buildNumber`, `published: true`, `releaseUrl`, `assets.dmg.{name, size, url, sha256}`).
    - `sites/airlatch/index.html` — update static pre-hydration elements (`#hero-version-text`, `#hero-dl-dmg` `href` and `#hero-dl-dmg-label`, `#release-badge`, `#file-dmg`, `#size-dmg`, `#sha-dmg`, `#card-dl-dmg` `href`, `#release-notes-link` `href`).
    - `sites/home/index.html` — update the `#airlatch-version` pill whenever `vX.Y.Z` changes.
@@ -158,11 +159,13 @@ git -C "$STHFUN_SITE_DIR" commit -m "chore(airlatch): update vX.Y.Z build N rele
 git -C "$STHFUN_SITE_DIR" push origin main
 ```
 
-4. After Cloudflare Workers Builds finishes auto-deploying (~30s), verify both live endpoints return `vX.Y.Z` (`build #N`):
+4. After Cloudflare Workers Builds finishes auto-deploying (~30s), verify all live endpoints (including Sparkle `appcast.xml` version/signature and proxied DMG download) return `vX.Y.Z` (`build #N`):
 
 ```zsh
 curl -sS https://airlatch.sthfun.app/api/latest-release
 curl -sS https://airlatch.sthfun.app/ | grep -E "AirLatch-vX\.Y\.Z-buildN-macos\.dmg|<sha256>"
+curl -fsS https://airlatch.sthfun.app/appcast.xml | grep -E "sparkle:version|sparkle:shortVersionString|sparkle:edSignature|AirLatch-vX\.Y\.Z-buildN-macos\.dmg"
+curl -fsSI https://airlatch.sthfun.app/downloads/vX.Y.Z/AirLatch-vX.Y.Z-buildN-macos.dmg | head -n 10
 ```
 
 ### 8. Optional: Local Developer ID Notarization, Homebrew Cask & TestFlight

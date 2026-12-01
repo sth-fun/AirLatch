@@ -42,12 +42,11 @@ public final class MacAppUpdater {
         driver?.isInformationOnly == true && driver?.pendingInfoURL != nil
     }
 
-    public var canStartCheck: Bool {
-        updater?.canCheckForUpdates ?? false
-    }
+    public private(set) var canStartCheck: Bool = false
 
     @ObservationIgnored private var updater: SPUUpdater?
     @ObservationIgnored private var driver: InlineSparkleUserDriver?
+    @ObservationIgnored private var canCheckObservation: NSKeyValueObservation?
 
     public init() {
         let automaticDefault = (Bundle.main.object(forInfoDictionaryKey: "SUEnableAutomaticChecks") as? Bool) ?? true
@@ -70,12 +69,29 @@ public final class MacAppUpdater {
         do {
             try updater.start()
             self.updater = updater
+            self.canStartCheck = updater.canCheckForUpdates
+            self.canCheckObservation = updater.observe(\.canCheckForUpdates, options: [.initial, .new]) { [weak self] _, change in
+                let canCheck = change.newValue
+                Task { @MainActor [weak self] in
+                    guard let self, let canCheck else { return }
+                    self.canStartCheck = canCheck
+                }
+            }
             let persistedAutomatic = updater.automaticallyChecksForUpdates
             if self.automaticallyChecksForUpdates != persistedAutomatic {
                 self.automaticallyChecksForUpdates = persistedAutomatic
             }
         } catch {
             self.state = .error(error.localizedDescription)
+        }
+    }
+
+    public func clearTransientStatus() {
+        switch state {
+        case .upToDate, .error:
+            state = .idle
+        case .idle, .checking, .available, .downloading, .extracting, .readyToInstall, .installing:
+            break
         }
     }
 

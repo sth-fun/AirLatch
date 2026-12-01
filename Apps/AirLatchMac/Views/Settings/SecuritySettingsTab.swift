@@ -55,21 +55,13 @@ struct SecuritySettingsTab: View {
                     .padding(.top, 2)
                 } else {
                     HStack(spacing: 8) {
-                        SecureField("", text: $passwordInput, prompt: Text("Enter Mac login password"))
-                            .labelsHidden()
-                            .textFieldStyle(.plain)
-                            .font(.system(size: 12))
-                            .foregroundStyle(palette.text)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
-                            .background(palette.controlBackground, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .strokeBorder(palette.hairline, lineWidth: 1)
-                            )
-                            .onSubmit {
-                                savePassword()
-                            }
+                        AirLatchMacInputField(
+                            prompt: String(localized: "Enter Mac login password"),
+                            text: $passwordInput,
+                            isSecure: true
+                        ) {
+                            savePassword()
+                        }
 
                         Button(isVerifyingPassword ? String(localized: "Saving...") : String(localized: "Save")) {
                             savePassword()

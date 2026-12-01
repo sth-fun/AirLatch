@@ -507,3 +507,47 @@ struct AirLatchMacDropdownMenu<Option: Hashable>: View {
         .accessibilityLabel(accessibilityLabel ?? label(selection))
     }
 }
+
+/// Unified single-line text or secure input field with focus border feedback.
+struct AirLatchMacInputField: View {
+    let prompt: String
+    @Binding var text: String
+    var isSecure: Bool = false
+    var onSubmit: (() -> Void)?
+
+    @Environment(\.colorScheme) private var colorScheme
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        let palette = AirLatchMacPalette(colorScheme: colorScheme)
+
+        Group {
+            if isSecure {
+                SecureField("", text: $text, prompt: Text(prompt))
+            } else {
+                TextField("", text: $text, prompt: Text(prompt))
+            }
+        }
+        .labelsHidden()
+        .textFieldStyle(.plain)
+        .font(.system(size: 12))
+        .foregroundStyle(palette.text)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(
+            palette.controlBackground,
+            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(
+                    isFocused ? palette.emerald.opacity(0.65) : palette.hairline,
+                    lineWidth: isFocused ? 1.25 : 1
+                )
+        )
+        .focused($isFocused)
+        .onSubmit {
+            onSubmit?()
+        }
+    }
+}

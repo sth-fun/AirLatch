@@ -47,8 +47,10 @@ struct AboutSettingsTab: View {
                         copiedVersion ? String(localized: "Copied") : String(localized: "Copy Version"),
                         systemImage: copiedVersion ? "checkmark" : "doc.on.doc"
                     )
+                    .labelStyle(.titleAndIcon)
                 }
                 .buttonStyle(AirLatchMacButtonStyle(variant: .neutral, compact: true))
+                .fixedSize()
             }
             .padding(16)
             .airLatchMacCard()
@@ -87,26 +89,35 @@ struct AboutSettingsTab: View {
         }
         .onDisappear {
             copyResetTask?.cancel()
+            controller.updater.clearTransientStatus()
         }
     }
 
     @ViewBuilder
     private func versionUpdateRow(palette: AirLatchMacPalette) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Text("Version")
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(palette.text)
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Version")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(palette.text)
 
-                Spacer()
+                    HStack(spacing: 8) {
+                        Text("v\(appVersion) (build \(buildNumber))")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(palette.muted)
+                            .fixedSize()
 
-                Text("v\(appVersion) (build \(buildNumber))")
-                    .font(.system(size: 12, weight: .medium))
-                    .monospacedDigit()
-                    .foregroundStyle(palette.text)
+                        updateStatusLabel(palette: palette)
+                            .fixedSize()
+                    }
+                }
 
-                updateStatusLabel(palette: palette)
+                Spacer(minLength: 12)
+
                 updateActionControl
+                    .fixedSize()
             }
 
             if case .downloading(_, let progress) = controller.updater.state, let progress {
@@ -186,6 +197,7 @@ struct AboutSettingsTab: View {
                 controller.updater.checkForUpdates()
             } label: {
                 Label(String(localized: "Check for Updates"), systemImage: "arrow.clockwise")
+                    .labelStyle(.titleAndIcon)
             }
             .buttonStyle(AirLatchMacButtonStyle(variant: .neutral, compact: true))
             .disabled(!controller.updater.canStartCheck)

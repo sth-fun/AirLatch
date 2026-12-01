@@ -163,21 +163,12 @@ struct AutoLockSettingsTab: View {
                     }
 
                     HStack(spacing: 8) {
-                        TextField("", text: $newSSID, prompt: Text("Enter Wi-Fi network name"))
-                            .labelsHidden()
-                            .textFieldStyle(.plain)
-                            .font(.system(size: 12))
-                            .foregroundStyle(palette.text)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
-                            .background(palette.controlBackground, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .strokeBorder(palette.hairline, lineWidth: 1)
-                            )
-                            .onSubmit {
-                                addEnteredSSID()
-                            }
+                        AirLatchMacInputField(
+                            prompt: String(localized: "Enter Wi-Fi network name"),
+                            text: $newSSID
+                        ) {
+                            addEnteredSSID()
+                        }
 
                         Button("Add") {
                             addEnteredSSID()
