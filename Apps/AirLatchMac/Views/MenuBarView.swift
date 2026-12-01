@@ -428,8 +428,18 @@ struct MenuBarView: View {
 
     private func footerSection(palette: AirLatchMacPalette) -> some View {
         HStack {
-            Button("Settings...") {
+            Button {
                 openSettings(tab: controller.selectedSettingsTab)
+            } label: {
+                HStack(spacing: 6) {
+                    Text("Settings...")
+                    if controller.updater.hasUpdateBadge {
+                        Circle()
+                            .fill(palette.rose)
+                            .frame(width: 6, height: 6)
+                            .accessibilityHidden(true)
+                    }
+                }
             }
             .buttonStyle(.plain)
             .font(.system(size: 12, weight: .semibold))

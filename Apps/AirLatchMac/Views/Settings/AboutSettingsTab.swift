@@ -3,6 +3,8 @@ import AppKit
 import SwiftUI
 
 struct AboutSettingsTab: View {
+    let controller: AirLatchMacController
+
     @Environment(\.colorScheme) private var colorScheme
     @State private var copiedVersion = false
     @State private var copyResetTask: Task<Void, Never>?
@@ -34,23 +36,19 @@ struct AboutSettingsTab: View {
                     Text("Local Bluetooth proximity lock & unlock for Mac and iPhone.")
                         .font(.system(size: 12))
                         .foregroundStyle(palette.muted)
-
-                    HStack(spacing: 8) {
-                        AirLatchMacPill(
-                            text: String(localized: "Version \(appVersion) (Build \(buildNumber))"),
-                            tone: .green
-                        )
-                        .monospacedDigit()
-
-                        Button(copiedVersion ? String(localized: "Copied") : String(localized: "Copy Version")) {
-                            copyVersionSummary()
-                        }
-                        .buttonStyle(AirLatchMacButtonStyle(variant: .neutral, compact: true))
-                    }
-                    .padding(.top, 2)
                 }
 
                 Spacer()
+
+                Button {
+                    copyVersionSummary()
+                } label: {
+                    Label(
+                        copiedVersion ? String(localized: "Copied") : String(localized: "Copy Version"),
+                        systemImage: copiedVersion ? "checkmark" : "doc.on.doc"
+                    )
+                }
+                .buttonStyle(AirLatchMacButtonStyle(variant: .neutral, compact: true))
             }
             .padding(16)
             .airLatchMacCard()
@@ -59,9 +57,16 @@ struct AboutSettingsTab: View {
                 settingsSectionLabel(String(localized: "Details"), palette: palette)
 
                 VStack(spacing: 0) {
-                    detailRow(label: String(localized: "Version"), value: appVersion, palette: palette)
+                    versionUpdateRow(palette: palette)
                     AirLatchHairline()
-                    detailRow(label: String(localized: "Build"), value: buildNumber, palette: palette)
+                    AirLatchMacToggleRow(
+                        title: String(localized: "Check for updates automatically"),
+                        subtitle: String(localized: "Checks a static release feed only — never sends device data"),
+                        isOn: Binding(
+                            get: { controller.updater.automaticallyChecksForUpdates },
+                            set: { controller.updater.automaticallyChecksForUpdates = $0 }
+                        )
+                    )
                     AirLatchHairline()
                     detailRow(
                         label: String(localized: "Protocol"),
@@ -82,6 +87,136 @@ struct AboutSettingsTab: View {
         }
         .onDisappear {
             copyResetTask?.cancel()
+        }
+    }
+
+    @ViewBuilder
+    private func versionUpdateRow(palette: AirLatchMacPalette) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Text("Version")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(palette.text)
+
+                Spacer()
+
+                Text("v\(appVersion) (build \(buildNumber))")
+                    .font(.system(size: 12, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.text)
+
+                updateStatusLabel(palette: palette)
+                updateActionControl
+            }
+
+            if case .downloading(_, let progress) = controller.updater.state, let progress {
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(palette.controlBackground)
+                        Capsule()
+                            .fill(palette.emerald)
+                            .frame(width: max(6, proxy.size.width * min(max(progress, 0), 1)))
+                    }
+                }
+                .frame(height: 3)
+            } else if case .error(let message) = controller.updater.state {
+                Text(message)
+                    .font(.system(size: 11))
+                    .foregroundStyle(palette.rose)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+    }
+
+    @ViewBuilder
+    private func updateStatusLabel(palette: AirLatchMacPalette) -> some View {
+        switch controller.updater.state {
+        case .idle:
+            EmptyView()
+        case .checking:
+            Text("Checking...")
+                .font(.system(size: 11.5))
+                .foregroundStyle(palette.muted)
+        case .upToDate:
+            Text("Up to date")
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(palette.sky)
+        case .available(let version, _):
+            Text("v\(version) available")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(palette.emeraldText)
+        case .downloading(_, let progress):
+            if let progress {
+                Text("Downloading \(Int((progress * 100).rounded()))%")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.sky)
+            } else {
+                Text("Downloading...")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(palette.sky)
+            }
+        case .extracting:
+            Text("Preparing update...")
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(palette.sky)
+        case .readyToInstall(let version):
+            Text("v\(version) ready")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(palette.emeraldText)
+        case .installing:
+            Text("Installing...")
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(palette.sky)
+        case .error:
+            Text("Update failed")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(palette.rose)
+        }
+    }
+
+    @ViewBuilder
+    private var updateActionControl: some View {
+        switch controller.updater.state {
+        case .idle, .upToDate, .error:
+            Button {
+                controller.updater.checkForUpdates()
+            } label: {
+                Label(String(localized: "Check for Updates"), systemImage: "arrow.clockwise")
+            }
+            .buttonStyle(AirLatchMacButtonStyle(variant: .neutral, compact: true))
+            .disabled(!controller.updater.canStartCheck)
+
+        case .checking:
+            ProgressView()
+                .controlSize(.small)
+                .padding(.horizontal, 4)
+
+        case .available:
+            Button(controller.updater.isInfoOnlyUpdate ? String(localized: "View Release") : String(localized: "Update")) {
+                controller.updater.startDownload()
+            }
+            .buttonStyle(AirLatchMacButtonStyle(variant: .primary, compact: true))
+
+        case .downloading:
+            Button(String(localized: "Cancel")) {
+                controller.updater.cancelCheckOrDownload()
+            }
+            .buttonStyle(AirLatchMacButtonStyle(variant: .neutral, compact: true))
+
+        case .extracting, .installing:
+            ProgressView()
+                .controlSize(.small)
+                .padding(.horizontal, 4)
+
+        case .readyToInstall:
+            Button(String(localized: "Restart to Update")) {
+                controller.updater.installAndRelaunch()
+            }
+            .buttonStyle(AirLatchMacButtonStyle(variant: .primary, compact: true))
         }
     }
 

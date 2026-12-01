@@ -684,8 +684,10 @@ jobs:
       - name: Prepare release notes and verify assets
         env:
           TAG: ${{ needs.verify.outputs.tag }}
+          VERSION: ${{ needs.verify.outputs.version }}
           BUILD_NUMBER: ${{ needs.verify.outputs.build_number }}
           ASSET_PREFIX: ${{ needs.verify.outputs.asset_prefix }}
+          SPARKLE_EDDSA_PRIVATE_KEY: ${{ secrets.SPARKLE_EDDSA_PRIVATE_KEY }}
         shell: bash
         run: |
           DMG_ASSET="release-assets/${ASSET_PREFIX}-macos.dmg"
@@ -704,6 +706,19 @@ jobs:
               git log --no-merges -n 30 --pretty=format:"- %s (%h)" >> release-notes.md
             fi
             echo "" >> release-notes.md
+          fi
+
+          if [ -n "${SPARKLE_EDDSA_PRIVATE_KEY:-}" ]; then
+            python3 scripts/generate_appcast.py \
+              --dmg "$DMG_ASSET" \
+              --version "$VERSION" \
+              --build-number "$BUILD_NUMBER" \
+              --download-url "https://airlatch.sthfun.app/downloads/${TAG}/${ASSET_PREFIX}-macos.dmg" \
+              --release-notes-url "https://github.com/sth-fun/AirLatch/releases/tag/${TAG}" \
+              --notes-file release-notes.md \
+              --out release-assets/appcast.xml
+          else
+            echo "Warning: SPARKLE_EDDSA_PRIVATE_KEY not configured; skipping appcast.xml generation." >&2
           fi
 
           {
@@ -726,17 +741,22 @@ jobs:
         shell: bash
         run: |
           DMG_ASSET="release-assets/${ASSET_PREFIX}-macos.dmg"
+          UPLOAD_ASSETS=("$DMG_ASSET")
+          if [ -f "release-assets/appcast.xml" ]; then
+            UPLOAD_ASSETS+=("release-assets/appcast.xml")
+          fi
+
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" \
               --draft=false \
               --title "AirLatch $TAG (build $BUILD_NUMBER)" \
               --notes-file release-notes.md
             gh release upload "$TAG" \
-              "$DMG_ASSET" \
+              "${UPLOAD_ASSETS[@]}" \
               --clobber
           else
             gh release create "$TAG" \
-              "$DMG_ASSET" \
+              "${UPLOAD_ASSETS[@]}" \
               --title "AirLatch $TAG (build $BUILD_NUMBER)" \
               --notes-file release-notes.md
           fi

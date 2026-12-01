@@ -24,6 +24,18 @@
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>SUFeedURL</key>
+	<string>https://airlatch.sthfun.app/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>A8xYwZjBo8aJ3VXdsUglbC47EzhlZ7WTeNf5623BhHY=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUAutomaticallyUpdate</key>
+	<false/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
+	<key>SUEnableSystemProfiling</key>
+	<false/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>AirLatch uses Bluetooth locally to detect when your paired iPhone is nearby so it can automatically lock and unlock your Mac.</string>
 	<key>NSLocationUsageDescription</key>

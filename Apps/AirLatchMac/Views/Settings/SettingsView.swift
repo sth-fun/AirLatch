@@ -63,6 +63,7 @@ struct SettingsView: View {
                     SidebarNavButton(
                         tab: tab,
                         isSelected: controller.selectedSettingsTab == tab,
+                        showsBadge: tab == .about && controller.updater.hasUpdateBadge,
                         palette: palette
                     ) {
                         controller.selectedSettingsTab = tab
@@ -105,7 +106,7 @@ struct SettingsView: View {
                     case .security:
                         SecuritySettingsTab(controller: controller)
                     case .about:
-                        AboutSettingsTab()
+                        AboutSettingsTab(controller: controller)
                     }
                 }
                 .padding(24)
@@ -132,6 +133,7 @@ struct SettingsView: View {
 private struct SidebarNavButton: View {
     let tab: MacSettingsTab
     let isSelected: Bool
+    var showsBadge: Bool = false
     let palette: AirLatchMacPalette
     let action: () -> Void
 
@@ -146,6 +148,12 @@ private struct SidebarNavButton: View {
                 Text(tab.title)
                     .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
                 Spacer()
+                if showsBadge {
+                    Circle()
+                        .fill(palette.rose)
+                        .frame(width: 7, height: 7)
+                        .accessibilityHidden(true)
+                }
             }
             .foregroundStyle(isSelected ? palette.text : palette.muted)
             .padding(.horizontal, 10)

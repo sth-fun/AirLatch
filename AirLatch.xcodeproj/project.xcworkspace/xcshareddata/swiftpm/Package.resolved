@@ -1,12 +1,11 @@
 {
-  "originHash" : "429d398dcd90eadbb31ea89d7b9ba2884e0164f28c1b1f21d0bb1003fc5168e4",
+  "originHash" : "e32c12cc6f35c60b99e4d93cd8b094f6caf2317c33a13303ba03b2f1f6cb6aad",
   "pins" : [
     {
       "identity" : "luminare",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/MrKai77/Luminare",
       "state" : {
-        "branch" : "main",
         "revision" : "26e7922050058953cb2b4c27ea2b5e0e88be4a61"
       }
     },
@@ -15,8 +14,16 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/EmergeTools/Pow",
       "state" : {
-        "branch" : "main",
         "revision" : "1b4b1dda28c50b95f0872927ee2226fe8b58950e"
+      }
+    },
+    {
+      "identity" : "sparkle",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/sparkle-project/Sparkle",
+      "state" : {
+        "revision" : "ab7d71291238df6e0492143b120c9b696a35f603",
+        "version" : "2.10.1"
       }
     },
     {

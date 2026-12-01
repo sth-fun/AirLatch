@@ -136,6 +136,7 @@ public final class AirLatchMacController {
     public let keychainStore: MacKeychainStore
     public let systemBridge: MacSystemBridge
     public let bluetooth: MacBluetoothCentral
+    public let updater: MacAppUpdater
 
     private struct BluetoothSyncSnapshot: Equatable {
         let pairingPayload: PairingPayload?
@@ -160,6 +161,7 @@ public final class AirLatchMacController {
     private let launchBundleLocalization: String
     private let hudController = CountdownHUDPanelController()
     private var heartbeatTask: Task<Void, Never>?
+    private var updateCheckTask: Task<Void, Never>?
     private var calibrationTask: Task<Void, Never>?
     private var calibrationSampleBuffer: [Double] = []
     private var activeCalibrationPoint: DistanceCalibrationPoint?
@@ -172,6 +174,7 @@ public final class AirLatchMacController {
         let keychain = MacKeychainStore()
         let bridge = MacSystemBridge()
         let bt = MacBluetoothCentral()
+        let updater = MacAppUpdater()
 
         var loadedConfig = Self.loadPersistedConfig() ?? ProximityConfig()
         if !UserDefaults.standard.bool(forKey: Self.distanceModelV2MigratedKey) {
@@ -190,6 +193,7 @@ public final class AirLatchMacController {
         self.keychainStore = keychain
         self.systemBridge = bridge
         self.bluetooth = bt
+        self.updater = updater
         self.stateMachine = ProximityStateMachine(
             config: loadedConfig,
             initialScreenLocked: bridge.isScreenCurrentlyLocked
@@ -213,6 +217,12 @@ public final class AirLatchMacController {
 
         Task {
             await refreshDiagnostics()
+        }
+
+        updateCheckTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            self?.updater.checkInBackgroundIfEnabled()
         }
     }
 
@@ -614,6 +624,8 @@ public final class AirLatchMacController {
     public func shutdown() {
         heartbeatTask?.cancel()
         heartbeatTask = nil
+        updateCheckTask?.cancel()
+        updateCheckTask = nil
         calibrationTask?.cancel()
         calibrationTask = nil
         activeCalibrationPoint = nil

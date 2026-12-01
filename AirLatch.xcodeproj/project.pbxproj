@@ -13,11 +13,13 @@
 		700000000000000000000021 /* Luminare in Frameworks */ = {isa = PBXBuildFile; productRef = 700000000000000000000011 /* Luminare */; };
 		700000000000000000000022 /* Pow in Frameworks */ = {isa = PBXBuildFile; productRef = 700000000000000000000012 /* Pow */; };
 		700000000000000000000023 /* Pow in Frameworks */ = {isa = PBXBuildFile; productRef = 700000000000000000000013 /* Pow */; };
+		500000000000000000000055 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 700000000000000000000014 /* Sparkle */; };
 		500000000000000000000003 /* AirLatchMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000003 /* AirLatchMacApp.swift */; };
 		500000000000000000000004 /* MacKeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000004 /* MacKeychainStore.swift */; };
 		500000000000000000000005 /* MacSystemBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000005 /* MacSystemBridge.swift */; };
 		500000000000000000000006 /* MacBluetoothCentral.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000006 /* MacBluetoothCentral.swift */; };
 		500000000000000000000007 /* AirLatchMacController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000007 /* AirLatchMacController.swift */; };
+		500000000000000000000056 /* MacAppUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000055 /* MacAppUpdater.swift */; };
 		500000000000000000000009 /* CountdownHUDPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000009 /* CountdownHUDPanel.swift */; };
 		500000000000000000000010 /* MenuBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000010 /* MenuBarView.swift */; };
 		500000000000000000000041 /* MacDesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 400000000000000000000041 /* MacDesignSystem.swift */; };
@@ -56,6 +58,7 @@
 		400000000000000000000005 /* MacSystemBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacSystemBridge.swift; sourceTree = "<group>"; };
 		400000000000000000000006 /* MacBluetoothCentral.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacBluetoothCentral.swift; sourceTree = "<group>"; };
 		400000000000000000000007 /* AirLatchMacController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirLatchMacController.swift; sourceTree = "<group>"; };
+		400000000000000000000055 /* MacAppUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacAppUpdater.swift; sourceTree = "<group>"; };
 		400000000000000000000009 /* CountdownHUDPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountdownHUDPanel.swift; sourceTree = "<group>"; };
 		400000000000000000000010 /* MenuBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarView.swift; sourceTree = "<group>"; };
 		400000000000000000000041 /* MacDesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacDesignSystem.swift; sourceTree = "<group>"; };
@@ -95,6 +98,7 @@
 				300000000000000000000005 /* AirLatchProximity in Frameworks */,
 				700000000000000000000021 /* Luminare in Frameworks */,
 				700000000000000000000022 /* Pow in Frameworks */,
+				500000000000000000000055 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -158,6 +162,7 @@
 				400000000000000000000005 /* MacSystemBridge.swift */,
 				400000000000000000000006 /* MacBluetoothCentral.swift */,
 				400000000000000000000007 /* AirLatchMacController.swift */,
+				400000000000000000000055 /* MacAppUpdater.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -263,6 +268,7 @@
 				300000000000000000000003 /* AirLatchProximity */,
 				700000000000000000000011 /* Luminare */,
 				700000000000000000000012 /* Pow */,
+				700000000000000000000014 /* Sparkle */,
 			);
 			productName = AirLatchMac;
 			productReference = 200000000000000000000001 /* AirLatchMac.app */;
@@ -324,6 +330,7 @@
 				300000000000000000000001 /* XCLocalSwiftPackageReference "Packages/AirLatchCore" */,
 				700000000000000000000001 /* XCRemoteSwiftPackageReference "Luminare" */,
 				700000000000000000000002 /* XCRemoteSwiftPackageReference "Pow" */,
+				700000000000000000000003 /* XCRemoteSwiftPackageReference "Sparkle" */,
 			);
 			productRefGroup = 100000000000000000000003 /* Products */;
 			projectDirPath = "";
@@ -410,6 +417,7 @@
 				500000000000000000000005 /* MacSystemBridge.swift in Sources */,
 				500000000000000000000006 /* MacBluetoothCentral.swift in Sources */,
 				500000000000000000000007 /* AirLatchMacController.swift in Sources */,
+				500000000000000000000056 /* MacAppUpdater.swift in Sources */,
 				500000000000000000000041 /* MacDesignSystem.swift in Sources */,
 				500000000000000000000042 /* ProximityDistanceBarView.swift in Sources */,
 				500000000000000000000009 /* CountdownHUDPanel.swift in Sources */,
@@ -644,6 +652,14 @@
 				revision = 1b4b1dda28c50b95f0872927ee2226fe8b58950e;
 			};
 		};
+		700000000000000000000003 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = exactVersion;
+				version = 2.10.1;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -673,6 +689,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 700000000000000000000002 /* XCRemoteSwiftPackageReference "Pow" */;
 			productName = Pow;
+		};
+		700000000000000000000014 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 700000000000000000000003 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
