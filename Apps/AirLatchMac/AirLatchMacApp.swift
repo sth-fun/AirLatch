@@ -72,14 +72,20 @@ struct AirLatchMacApp: App {
         MenuBarExtra {
             MenuBarView(controller: controller)
         } label: {
-            Image(controller.menuBarIconName)
-                .renderingMode(.template)
-                .accessibilityLabel("AirLatch")
-                .onAppear {
-                    appDelegate.onWillTerminate = { [controller] in
-                        controller.shutdown()
-                    }
+            HStack(spacing: 4) {
+                Image(controller.menuBarIconName)
+                    .renderingMode(.template)
+                if let distanceText = controller.menuBarDistanceText {
+                    Text(distanceText)
+                        .monospacedDigit()
                 }
+            }
+            .accessibilityLabel(controller.menuBarAccessibilityLabel)
+            .onAppear {
+                appDelegate.onWillTerminate = { [controller] in
+                    controller.shutdown()
+                }
+            }
         }
         .menuBarExtraStyle(.window)
 

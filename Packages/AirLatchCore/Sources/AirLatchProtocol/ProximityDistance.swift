@@ -59,6 +59,17 @@ public struct ProximityDistanceEstimator: Codable, Equatable, Sendable {
         return String(format: "~%.1f m", locale: Locale(identifier: "en_US_POSIX"), clamped)
     }
 
+    /// Formats an optional distance estimate into a compact Menu Bar label (e.g., `1.2m`, `>15m`),
+    /// returning `nil` when no finite estimate is available.
+    public static func formatCompactMeters(_ meters: Double?) -> String? {
+        guard let meters, meters.isFinite else { return nil }
+        if meters >= maximumMeters {
+            return ">\(Int(maximumMeters))m"
+        }
+        let clamped = min(max(meters, minimumMeters), maximumMeters)
+        return String(format: "%.1fm", locale: Locale(identifier: "en_US_POSIX"), clamped)
+    }
+
     /// Computes the median RSSI from valid finite samples in `[-100, -20] dBm`.
     public static func medianRSSI(of samples: [Double]) -> Double? {
         let valid = samples

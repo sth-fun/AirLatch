@@ -33,6 +33,17 @@ struct GeneralSettingsTab: View {
 
                     AirLatchHairline()
 
+                    AirLatchMacToggleRow(
+                        title: String(localized: "Show distance in Menu Bar"),
+                        subtitle: String(localized: "Display live estimated distance next to the Menu Bar icon"),
+                        isOn: Binding(
+                            get: { controller.showDistanceInMenuBar },
+                            set: { controller.setShowDistanceInMenuBar($0) }
+                        )
+                    )
+
+                    AirLatchHairline()
+
                     languageRow(palette: palette)
                 }
                 .airLatchMacCard()

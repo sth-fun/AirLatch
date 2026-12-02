@@ -37,6 +37,12 @@ struct ProximityDistanceTests {
         #expect(ProximityDistanceEstimator.formatMeters(.nan) == "--")
         #expect(ProximityDistanceEstimator.formatMeters(1.24) == "~1.2 m")
         #expect(ProximityDistanceEstimator.formatMeters(15.0) == ">15 m")
+
+        #expect(ProximityDistanceEstimator.formatCompactMeters(nil) == nil)
+        #expect(ProximityDistanceEstimator.formatCompactMeters(.nan) == nil)
+        #expect(ProximityDistanceEstimator.formatCompactMeters(0.1) == "0.3m")
+        #expect(ProximityDistanceEstimator.formatCompactMeters(1.24) == "1.2m")
+        #expect(ProximityDistanceEstimator.formatCompactMeters(15.0) == ">15m")
     }
 
     @Test("Meter threshold setters preserve 6 dBm hysteresis deadband")

@@ -130,6 +130,7 @@ public enum DistanceCalibrationStatus: Equatable, Sendable {
 public final class AirLatchMacController {
     private static let configDefaultsKey = "app.sthfun.airlatch.mac.proximityConfig"
     private static let distanceModelV2MigratedKey = "app.sthfun.airlatch.mac.didMigrateDistanceModelV2"
+    private static let showDistanceInMenuBarDefaultsKey = "app.sthfun.airlatch.mac.showDistanceInMenuBar"
     private static let appleLanguagesDefaultsKey = "AppleLanguages"
     private static let calibrationTargetSamples = 6
 
@@ -149,6 +150,7 @@ public final class AirLatchMacController {
     public private(set) var pairingPayload: PairingPayload?
     public private(set) var permissions = PermissionDiagnostics()
     public private(set) var isLaunchAtLoginEnabled = false
+    public private(set) var showDistanceInMenuBar: Bool
     public private(set) var selectedAppLanguage: MacAppLanguage
     public private(set) var hasStoredMacPassword = false
     public private(set) var currentWiFiSSID: String?
@@ -202,6 +204,7 @@ public final class AirLatchMacController {
         self.lastErrorBanner = loadedPairing.startupError
         self.hasStoredMacPassword = keychain.hasUnlockPassword()
         self.isLaunchAtLoginEnabled = bridge.isLaunchAtLoginEnabled
+        self.showDistanceInMenuBar = UserDefaults.standard.bool(forKey: Self.showDistanceInMenuBarDefaultsKey)
         self.selectedAppLanguage = MacAppLanguage.from(appleLanguages: appLanguageOverride)
         self.launchBundleLocalization = Bundle.main.preferredLocalizations.first ?? "en"
         self.currentWiFiSSID = bridge.currentWiFiSSID()
@@ -281,6 +284,20 @@ public final class AirLatchMacController {
         case .trustedNetwork, .present:
             return isCompanionAuthenticated ? "MenuBarConnected" : "MenuBarOff"
         }
+    }
+
+    public var menuBarDistanceText: String? {
+        guard showDistanceInMenuBar, stateMachine.state != .disabled else {
+            return nil
+        }
+        return ProximityDistanceEstimator.formatCompactMeters(representativeEstimatedDistanceMeters)
+    }
+
+    public var menuBarAccessibilityLabel: String {
+        if let distanceText = menuBarDistanceText {
+            return "AirLatch, \(distanceText)"
+        }
+        return "AirLatch"
     }
 
     public var isCompanionAuthenticated: Bool {
@@ -577,6 +594,11 @@ public final class AirLatchMacController {
             lastErrorBanner = error.localizedDescription
             isLaunchAtLoginEnabled = systemBridge.isLaunchAtLoginEnabled
         }
+    }
+
+    public func setShowDistanceInMenuBar(_ enabled: Bool) {
+        showDistanceInMenuBar = enabled
+        UserDefaults.standard.set(enabled, forKey: Self.showDistanceInMenuBarDefaultsKey)
     }
 
     public var requiresRelaunchForLanguageChange: Bool {
